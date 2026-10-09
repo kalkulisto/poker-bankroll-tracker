@@ -234,7 +234,7 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
     biggest_win_tournament = None
 
     tournaments_detail = []
-    for tid, entries in sorted(shared.items(), key=lambda x: all_tournaments.get(x[0], {}).get("start_date", "") or "", reverse=True):
+    for tid, entries in sorted(shared_challenge.items(), key=lambda x: all_tournaments.get(x[0], {}).get("start_date", "") or "", reverse=True):
         t = all_tournaments.get(tid)
         if not t:
             continue
