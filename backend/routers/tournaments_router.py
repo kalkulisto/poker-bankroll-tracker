@@ -81,7 +81,8 @@ def get_tournaments(current_user: dict = Depends(get_current_user)):
             continue
         result.append(t_dict(t, my_entries.get(t["id"]), user_names))
 
-    return sorted(result, key=lambda x: x["start_date"] or "9999", reverse=False)
+    # Neuestes Turnier zuerst; Turniere ohne Datum stehen ganz oben
+    return sorted(result, key=lambda x: x["start_date"] or "9999", reverse=True)
 
 
 @router.post("/")
