@@ -1,9 +1,11 @@
 import os
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from sheets import init_sheets, all_rows, next_id, insert_row, update_row
+from sheets import init_sheets, all_rows, insert_row, update_row, SheetsUnavailable
 from auth import hash_pin
 from routers.auth_router import router as auth_router
 from routers.sessions_router import router as sessions_router
@@ -26,15 +28,37 @@ app.include_router(sessions_router)
 app.include_router(tournaments_router)
 app.include_router(stats_router)
 
+log = logging.getLogger("main")
+
+
+@app.exception_handler(SheetsUnavailable)
+async def sheets_unavailable(request: Request, exc: SheetsUnavailable):
+    log.error("Sheets nicht verfuegbar: %s", exc)
+    return JSONResponse(status_code=503, content={
+        "detail": "Google Sheets ist gerade \u00fcberlastet oder nicht erreichbar. Bitte in einer Minute nochmal versuchen."})
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception):
+    log.exception("Unerwarteter Fehler bei %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={
+        "detail": f"Interner Fehler ({type(exc).__name__}). Bitte nochmal versuchen."})
+
+
 frontend_path = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 
 @app.on_event("startup")
 def startup():
-    print("Initialisiere Sheets...")
-    init_sheets()
-    _create_default_admin()
-    print("Fertig")
+    # Ein Fehler hier (z.B. Quota) darf den Start nicht verhindern;
+    # die Sheets werden sonst beim ersten Zugriff initialisiert.
+    try:
+        print("Initialisiere Sheets...")
+        init_sheets()
+        _create_default_admin()
+        print("Fertig")
+    except Exception as e:
+        log.error("Initialisierung fehlgeschlagen, wird beim ersten Zugriff nachgeholt: %s", e)
 
 
 def _create_default_admin():
@@ -43,9 +67,8 @@ def _create_default_admin():
     users = all_rows("poker_users")
     existing = next((u for u in users if u["name"] == admin_name), None)
     if not existing:
-        uid = next_id("poker_users")
         insert_row("poker_users", {
-            "id": uid, "name": admin_name, "pin_hash": hash_pin(admin_pin),
+            "name": admin_name, "pin_hash": hash_pin(admin_pin),
             "is_admin": "True", "pin_changed": "True",
             "created_at": datetime.utcnow().isoformat()
         })
@@ -58,7 +81,8 @@ def _create_default_admin():
 # PWA-Dateien direkt an der Wurzel servieren (wichtig fuer Service Worker Scope)
 @app.get("/sw.js")
 def serve_sw():
-    return FileResponse(os.path.join(frontend_path, "sw.js"), media_type="application/javascript")
+    return FileResponse(os.path.join(frontend_path, "sw.js"), media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 @app.get("/manifest.json")
 def serve_manifest():
@@ -79,7 +103,8 @@ if os.path.exists(frontend_path):
 
     @app.get("/")
     def serve_frontend():
-        return FileResponse(os.path.join(frontend_path, "index.html"))
+        return FileResponse(os.path.join(frontend_path, "index.html"),
+                            headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")

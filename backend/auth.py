@@ -1,5 +1,7 @@
 import hashlib
+import hmac
 import os
+import time
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from fastapi import Depends, HTTPException, status
@@ -15,6 +17,35 @@ security = HTTPBearer()
 
 def hash_pin(pin: str) -> str:
     return hashlib.sha256(pin.encode()).hexdigest()
+
+
+def verify_pin(pin: str, pin_hash: str) -> bool:
+    return hmac.compare_digest(hash_pin(pin), str(pin_hash))
+
+
+# ── Schutz gegen PIN-Raten: nach MAX_FAILS Fehlversuchen LOCK_SECONDS Sperre ──
+MAX_FAILS = 5
+LOCK_SECONDS = 300
+_fails: dict[str, list] = {}   # name -> [anzahl, gesperrt_bis]
+
+
+def login_locked_for(name: str) -> int:
+    """Sekunden, die der Login fuer diesen Namen noch gesperrt ist (0 = frei)."""
+    entry = _fails.get(name)
+    if not entry:
+        return 0
+    return max(0, int(entry[1] - time.time()))
+
+
+def register_login(name: str, ok: bool):
+    if ok:
+        _fails.pop(name, None)
+        return
+    entry = _fails.setdefault(name, [0, 0.0])
+    entry[0] += 1
+    if entry[0] >= MAX_FAILS:
+        entry[0] = 0
+        entry[1] = time.time() + LOCK_SECONDS
 
 
 def create_token(user_id: int) -> str:

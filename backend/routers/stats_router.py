@@ -185,7 +185,9 @@ def get_timeline(current_user: dict = Depends(get_current_user)):
         events.append({
             "date": s["date"], "type": "cash",
             "label": s.get("location") or "Cash",
-            "profit": round(float(s["cash_out"]) - float(s["buy_in"]), 2),
+            "profit": round(float(s["cash_out"] or 0) - float(s["buy_in"] or 0), 2),
+            "invested": float(s["buy_in"] or 0),
+            "minutes": int(s["duration_minutes"]) if s["duration_minutes"] else 0,
         })
     for e in entries:
         t = tournaments[int(e["tournament_id"])]
@@ -197,6 +199,7 @@ def get_timeline(current_user: dict = Depends(get_current_user)):
         events.append({
             "date": date, "type": "tournament", "label": t["name"],
             "profit": round(prize - buy_in, 2),
+            "invested": buy_in,
         })
     events.sort(key=lambda e: e["date"])
     return events
@@ -234,7 +237,7 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
     biggest_win_tournament = None
 
     tournaments_detail = []
-    for tid, entries in sorted(shared.items(), key=lambda x: all_tournaments.get(x[0], {}).get("start_date", "") or "", reverse=True):
+    for tid, entries in sorted(shared_challenge.items(), key=lambda x: all_tournaments.get(x[0], {}).get("start_date", "") or "", reverse=True):
         t = all_tournaments.get(tid)
         if not t:
             continue

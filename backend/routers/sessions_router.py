@@ -46,16 +46,15 @@ def get_sessions(current_user: dict = Depends(get_current_user)):
 
 @router.post("/")
 def create_session(req: SessionCreate, current_user: dict = Depends(get_current_user)):
-    sid = sheets.next_id("poker_sessions")
     data = {
-        "id": sid, "user_id": int(current_user["id"]),
+        "user_id": int(current_user["id"]),
         "date": str(req.date), "location": req.location or "",
         "game_type": req.game_type, "stakes": req.stakes or "",
         "buy_in": req.buy_in, "cash_out": req.cash_out,
         "duration_minutes": req.duration_minutes or "",
         "notes": req.notes or "", "created_at": datetime.utcnow().isoformat()
     }
-    sheets.insert_row("poker_sessions", data)
+    data = sheets.insert_row("poker_sessions", data)
     data["profit"] = round(req.cash_out - req.buy_in, 2)
     return data
 

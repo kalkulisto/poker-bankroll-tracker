@@ -74,6 +74,8 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .form-textarea{resize:vertical;min-height:80px;}
 .btn{padding:.6rem 1.25rem;border-radius:8px;border:none;font-size:.875rem;font-weight:600;cursor:pointer;transition:opacity .15s,transform .1s;font-family:inherit;}
 .btn:active{transform:scale(.97);}
+.btn:disabled{opacity:.5;pointer-events:none;}
+#toast{position:fixed;left:50%;bottom:1.25rem;transform:translateX(-50%);background:#3a1414;color:#ffd9d9;border:1px solid #7a2a2a;padding:.7rem 1rem;border-radius:10px;font-size:.85rem;z-index:9999;max-width:90vw;text-align:center;display:none;}
 .btn-primary{background:var(--green);color:#fff;}
 .btn-primary:hover{opacity:.85;}
 .btn-gold{background:var(--gold);color:#0a0f0a;}
@@ -518,16 +520,43 @@ let editingSessionId=null,editingTournamentId=null,entryTournamentId=null;
 let tournamentFilter='upcoming';
 
 // ── AUTH ──
-async function fetchUsers(){
-  const res=await fetch('/auth/users');
-  const users=await res.json();
-  const avatars=['\u2660','\u2665','\u2666','\u2663','\u2605','\u25c6'];
-  document.getElementById('user-list').innerHTML=users.map((u,i)=>
-    `<div class="user-card" onclick="selectUser(${u.id},'${u.name}',${u.is_admin})" data-uid="${u.id}">
-      <div class="user-card-avatar">${avatars[i%avatars.length]}</div>
-      <div class="user-card-name">${u.name}</div>
-      ${u.is_admin?'<div class="user-card-admin">Admin</div>':''}
-    </div>`).join('');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function errText(e){const d=e&&e.detail;if(Array.isArray(d))return d.map(x=>x.msg||JSON.stringify(x)).join('; ');return d||(e&&e.message)||'Unbekannter Fehler';}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+let toastTimer=null;
+function toast(msg){
+  let el=document.getElementById('toast');
+  if(!el){el=document.createElement('div');el.id='toast';document.body.appendChild(el);}
+  el.textContent=msg;el.style.display='block';
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{el.style.display='none';},7000);
+}
+function safe(p){return p.catch(e=>{console.error(e);if(!(e&&e.auth))toast(errText(e));});}
+
+async function fetchUsers(attempt=1){
+  const list=document.getElementById('user-list');
+  const hint='color:var(--muted);text-align:center;padding:1rem;font-size:.9rem';
+  try{
+    const res=await fetch('/auth/users');
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const users=await res.json();
+    const avatars=['\u2660','\u2665','\u2666','\u2663','\u2605','\u25c6'];
+    list.innerHTML=users.map((u,i)=>
+      `<div class="user-card" data-uid="${u.id}" data-name="${esc(u.name)}">
+        <div class="user-card-avatar">${avatars[i%avatars.length]}</div>
+        <div class="user-card-name">${esc(u.name)}</div>
+        ${u.is_admin?'<div class="user-card-admin">Admin</div>':''}
+      </div>`).join('');
+    list.querySelectorAll('.user-card').forEach(c=>{c.onclick=()=>selectUser(parseInt(c.dataset.uid),c.dataset.name);});
+  }catch(e){
+    if(token)return;
+    if(attempt<8){
+      list.innerHTML=`<div style="${hint}">Server startet gerade \u2014 bitte einen Moment warten\u2026</div>`;
+      setTimeout(()=>{if(!token)fetchUsers(attempt+1);},4000);
+    }else{
+      list.innerHTML=`<div style="${hint}">Server nicht erreichbar.<br><br><button class="btn btn-ghost btn-sm" onclick="fetchUsers()">Nochmal versuchen</button></div>`;
+    }
+  }
 }
 
 let selectedUserName='',selectedUserId=null;
@@ -553,14 +582,34 @@ function updateDots(){for(let i=0;i<4;i++)document.getElementById(`d${i}`).class
 function pinPress(k){if(pinValue.length>=4)return;pinValue+=k;updateDots();if(pinValue.length===4)doLogin();}
 function pinDel(){pinValue=pinValue.slice(0,-1);updateDots();}
 
+let loggingIn=false;
 async function doLogin(){
-  const res=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:selectedUserName,pin:pinValue})});
-  if(!res.ok){document.getElementById('pin-error').textContent='Falscher PIN';pinValue='';updateDots();return;}
-  const data=await res.json();
-  token=data.token;currentUser=data.user;
-  localStorage.setItem('poker_token',token);
-  localStorage.setItem('poker_user',JSON.stringify(currentUser));
-  enterApp();
+  if(loggingIn)return;
+  loggingIn=true;
+  const errEl=document.getElementById('pin-error');
+  errEl.textContent='Anmeldung l\u00e4uft\u2026';
+  try{
+    let res=null;
+    for(let i=1;i<=3;i++){
+      try{res=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:selectedUserName,pin:pinValue})});}
+      catch(e){res=null;}
+      if(res&&![502,503,504].includes(res.status))break;
+      if(i<3){errEl.textContent='Server startet gerade \u2014 bitte warten\u2026';await sleep(4000);}
+    }
+    if(!res){errEl.textContent='Keine Verbindung zum Server. Bitte nochmal versuchen.';return;}
+    if(res.status===401){errEl.textContent='Falscher PIN';return;}
+    if(!res.ok){
+      let d=null;try{d=await res.json();}catch(e){}
+      errEl.textContent=d&&d.detail?errText(d):`Server-Fehler (${res.status}). Bitte gleich nochmal versuchen.`;
+      return;
+    }
+    const data=await res.json();
+    token=data.token;currentUser=data.user;
+    localStorage.setItem('poker_token',token);
+    localStorage.setItem('poker_user',JSON.stringify(currentUser));
+    errEl.textContent='';
+    enterApp();
+  }finally{loggingIn=false;pinValue='';updateDots();}
 }
 
 function enterApp(){
@@ -568,14 +617,14 @@ function enterApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('header-username').textContent=currentUser.name;
   if(currentUser.is_admin)document.getElementById('admin-section').style.display='block';
-  loadAll();
-  loadRangliste();
+  safe(loadAll());
+  safe(loadRangliste());
   if(currentUser.pin_changed===false){
     setTimeout(()=>openModal('pin-change-modal'),500);
   }
 }
 
-function logout(){
+function logout(msg){
   token=null;currentUser=null;
   localStorage.removeItem('poker_token');localStorage.removeItem('poker_user');
   document.getElementById('app').style.display='none';
@@ -583,7 +632,9 @@ function logout(){
   pinValue='';selectedUserId=null;
   document.querySelectorAll('.user-card').forEach(c=>c.classList.remove('selected'));
   document.getElementById('pin-section').style.display='none';
+  document.getElementById('admin-section').style.display='none';
   fetchUsers();
+  if(typeof msg==='string'&&msg)toast(msg);
 }
 
 async function saveNewPin(){
@@ -597,7 +648,7 @@ async function saveNewPin(){
     currentUser.pin_changed=true;
     localStorage.setItem('poker_user',JSON.stringify(currentUser));
     closeModal('pin-change-modal');
-  }catch(e){err.textContent='Fehler beim Speichern';}
+  }catch(e){err.textContent='Fehler beim Speichern: '+errText(e);}
 }
 
 // ── NAV ──
@@ -606,27 +657,51 @@ function showPage(name){
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById(`page-${name}`).classList.add('active');
   event.target.classList.add('active');
-  if(name==='stats')loadStats();
-  if(name==='rangliste')loadRangliste();
-  if(name==='gesamt')loadGesamt();
-  if(name==='tournaments')loadTournaments();
+  if(name==='stats')safe(loadStats());
+  if(name==='rangliste')safe(loadRangliste());
+  if(name==='gesamt')safe(loadGesamt());
+  if(name==='tournaments')safe(loadTournaments());
 }
 
 // ── API ──
 async function api(path,method='GET',body=null){
   const opts={method,headers:{'Content-Type':'application/json','Authorization':`Bearer ${token}`}};
   if(body)opts.body=JSON.stringify(body);
-  let res;
-  try{res=await fetch(API+path,opts);}
-  catch(e){throw{detail:'Keine Verbindung zum Server. Bitte kurz warten und nochmal versuchen.'};}
-  if(!res.ok){
-    let err;
-    try{err=await res.json();}
-    catch(e){err={detail:`Server-Fehler (${res.status}). Render startet evtl. gerade neu — bitte 30 Sekunden warten.`};}
-    throw err;
+  // Nur Lesezugriffe werden automatisch wiederholt (Kaltstart bei Render);
+  // Speichern nie, damit nichts doppelt angelegt wird.
+  const tries=method==='GET'?3:1;
+  for(let i=1;;i++){
+    let res;
+    try{res=await fetch(API+path,opts);}
+    catch(e){
+      if(i<tries){await sleep(3000*i);continue;}
+      throw{detail:'Keine Verbindung zum Server. Bitte kurz warten und nochmal versuchen.'};
+    }
+    if(res.status===401){
+      if(token)logout('Sitzung abgelaufen \u2014 bitte neu anmelden.');
+      throw{detail:'Sitzung abgelaufen. Bitte neu anmelden.',auth:true};
+    }
+    if([502,503,504].includes(res.status)&&i<tries){await sleep(3000*i);continue;}
+    if(!res.ok){
+      let err;
+      try{err=await res.json();}
+      catch(e){err={detail:`Server-Fehler (${res.status}). Der Server startet evtl. gerade neu \u2014 bitte 30 Sekunden warten.`};}
+      throw err;
+    }
+    try{return await res.json();}
+    catch(e){throw{detail:'Ung\u00fcltige Server-Antwort. Bitte nochmal versuchen.'};}
   }
-  try{return await res.json();}
-  catch(e){throw{detail:'Ungültige Server-Antwort. Bitte nochmal versuchen.'};}
+}
+
+// Verhindert doppeltes Speichern: Button wird waehrend der Anfrage gesperrt.
+const _busy={};
+async function guard(key,fn){
+  if(_busy[key])return;
+  _busy[key]=true;
+  const btns=[...document.querySelectorAll(`button[onclick^="${key}("]`)];
+  btns.forEach(b=>{b.disabled=true;b.dataset.label=b.textContent;b.textContent='Speichert\u2026';});
+  try{await fn();}
+  finally{_busy[key]=false;btns.forEach(b=>{b.disabled=false;b.textContent=b.dataset.label;});}
 }
 
 // ── DATA ──
@@ -636,7 +711,7 @@ async function loadTournaments(){allTournaments=await api('/tournaments/');rende
 
 // ── FORMAT ──
 function fmtMoney(v){const n=parseFloat(v);if(isNaN(n))return'\u2014';return(n>=0?'+':'')+'$'+Math.abs(n).toFixed(0);}
-function fmtDate(s){return new Date(s).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'});}
+function fmtDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?`${m[3]}.${m[2]}.${m[1].slice(2)}`:String(s||'');}
 function fmtDur(m){if(!m)return'\u2014';const h=Math.floor(m/60),mn=m%60;return h?`${h}h ${mn}m`:`${mn}m`;}
 function setVal(id,val,cls){const el=document.getElementById(id);if(el){el.textContent=val;el.className='stat-value '+(cls||'neutral');}}
 
@@ -651,7 +726,7 @@ function renderSessions(){
   empty.style.display='none';
   tbody.innerHTML=data.map(s=>{
     const p=s.profit,cls=p>0?'profit-pos':p<0?'profit-neg':'';
-    return`<tr><td>${fmtDate(s.date)}</td><td>${s.location||'\u2014'}</td><td>${s.game_type}</td><td>${s.stakes||'\u2014'}</td><td>$${s.buy_in}</td><td>$${s.cash_out}</td><td class="${cls}">${fmtMoney(p)}</td><td>${fmtDur(s.duration_minutes)}</td><td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="openSessionModal(${s.id})">&#9998;</button><button class="btn btn-danger btn-sm" onclick="deleteSession(${s.id})">&#10005;</button></td></tr>`;
+    return`<tr><td>${fmtDate(s.date)}</td><td>${esc(s.location)||'\u2014'}</td><td>${esc(s.game_type)}</td><td>${esc(s.stakes)||'\u2014'}</td><td>$${s.buy_in}</td><td>$${s.cash_out}</td><td class="${cls}">${fmtMoney(p)}</td><td>${fmtDur(s.duration_minutes)}</td><td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="openSessionModal(${s.id})">&#9998;</button><button class="btn btn-danger btn-sm" onclick="deleteSession(${s.id})">&#10005;</button></td></tr>`;
   }).join('');
 }
 
@@ -661,7 +736,7 @@ function renderRecentSessions(){
   if(!data.length){tbody.innerHTML='<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:1rem">Noch keine Sessions</td></tr>';return;}
   tbody.innerHTML=data.map(s=>{
     const p=s.profit,cls=p>0?'profit-pos':p<0?'profit-neg':'';
-    return`<tr><td>${fmtDate(s.date)}</td><td>${s.location||'\u2014'}</td><td>${s.game_type}</td><td>$${s.buy_in}</td><td>$${s.cash_out}</td><td class="${cls}">${fmtMoney(p)}</td></tr>`;
+    return`<tr><td>${fmtDate(s.date)}</td><td>${esc(s.location)||'\u2014'}</td><td>${esc(s.game_type)}</td><td>$${s.buy_in}</td><td>$${s.cash_out}</td><td class="${cls}">${fmtMoney(p)}</td></tr>`;
   }).join('');
 }
 
@@ -669,17 +744,22 @@ function openSessionModal(id=null){
   editingSessionId=id;
   document.getElementById('session-modal-title').textContent=id?'Cash Game bearbeiten':'Cash Game erfassen';
   if(id){const s=allSessions.find(x=>x.id===id);document.getElementById('s-date').value=s.date;document.getElementById('s-location').value=s.location||'';document.getElementById('s-game').value=s.game_type;document.getElementById('s-stakes').value=s.stakes||'';document.getElementById('s-buyin').value=s.buy_in;document.getElementById('s-cashout').value=s.cash_out;document.getElementById('s-duration').value=s.duration_minutes||'';document.getElementById('s-notes').value=s.notes||'';}
-  else{document.getElementById('s-date').value=new Date().toISOString().split('T')[0];['s-location','s-buyin','s-cashout','s-duration','s-notes'].forEach(i=>document.getElementById(i).value='');}
+  else{document.getElementById('s-date').value=todayStr();['s-location','s-buyin','s-cashout','s-duration','s-notes'].forEach(i=>document.getElementById(i).value='');}
   openModal('session-modal');
 }
 
-async function saveSession(){
+function saveSession(){return guard('saveSession',async()=>{
   const body={date:document.getElementById('s-date').value,location:document.getElementById('s-location').value||null,game_type:document.getElementById('s-game').value,stakes:document.getElementById('s-stakes').value||null,buy_in:parseFloat(document.getElementById('s-buyin').value),cash_out:parseFloat(document.getElementById('s-cashout').value),duration_minutes:parseInt(document.getElementById('s-duration').value)||null,notes:document.getElementById('s-notes').value||null};
+  if(!body.date||isNaN(body.buy_in)||isNaN(body.cash_out)){alert('Bitte Datum, Buy-in und Cash-out ausf\u00fcllen.');return;}
   try{if(editingSessionId)await api(`/sessions/${editingSessionId}`,'PUT',body);else await api('/sessions/','POST',body);closeModal('session-modal');await loadSessions();renderDashboard();}
-  catch(e){alert('Fehler: '+(e.detail||JSON.stringify(e)));}
-}
+  catch(e){if(!e.auth)alert('Fehler: '+errText(e));}
+});}
 
-async function deleteSession(id){if(!confirm('Cash Game l\u00f6schen?'))return;await api(`/sessions/${id}`,'DELETE');await loadSessions();renderDashboard();}
+async function deleteSession(id){
+  if(!confirm('Cash Game l\u00f6schen?'))return;
+  try{await api(`/sessions/${id}`,'DELETE');await loadSessions();renderDashboard();}
+  catch(e){if(!e.auth)alert('Fehler: '+errText(e));}
+}
 
 // ── DASHBOARD CHART ──
 function renderDashboard(){
@@ -740,7 +820,7 @@ function setTFilter(f){
 }
 
 function renderTournaments(){
-  const today=new Date().toISOString().split('T')[0];
+  const today=todayStr();
   let data=allTournaments;
   if(tournamentFilter==='upcoming')data=data.filter(t=>!t.start_date||t.start_date>=today);
   else if(tournamentFilter==='entered')data=data.filter(t=>t.entry);
@@ -760,8 +840,8 @@ function renderTournaments(){
     return`<div class="tournament-item ${t.is_global?'global':'personal'}">
       <div class="t-date"><div class="t-date-day">${day}</div><div class="t-date-month">${month}</div></div>
       <div class="t-info">
-        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap"><span class="t-name">${t.name}</span>${badge}${typeBadge}${notEligible}</div>
-        <div class="t-meta">${t.series?`<span class="t-series">${t.series}</span> \u00b7 `:''}${t.location||''}${t.buy_in?` \u00b7 <span class="t-buyin">$${t.buy_in}</span>`:''} \u00b7 ${t.game_type}${t.end_date&&t.end_date!==t.start_date?` \u00b7 bis ${fmtDate(t.end_date)}`:''}</div>
+        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap"><span class="t-name">${esc(t.name)}</span>${badge}${typeBadge}${notEligible}</div>
+        <div class="t-meta">${t.series?`<span class="t-series">${esc(t.series)}</span> \u00b7 `:''}${esc(t.location)}${t.buy_in?` \u00b7 <span class="t-buyin">$${t.buy_in}</span>`:''} \u00b7 ${esc(t.game_type)}${t.end_date&&t.end_date!==t.start_date?` \u00b7 bis ${fmtDate(t.end_date)}`:''}</div>
         ${entry}
       </div>
       <div class="t-actions">
@@ -781,13 +861,20 @@ function openTournamentModal(id=null){
   openModal('tournament-modal');
 }
 
-async function saveTournament(){
-  const body={name:document.getElementById('t-name').value,series:document.getElementById('t-series').value||null,location:document.getElementById('t-location').value||null,start_date:document.getElementById('t-start').value||null,end_date:document.getElementById('t-end').value||null,buy_in:parseFloat(document.getElementById('t-buyin').value)||null,field_size:parseInt(document.getElementById('t-fieldsize').value)||null,game_type:document.getElementById('t-game').value,tournament_type:document.getElementById('t-type').value,challenge_eligible:document.getElementById('t-challenge').checked,is_global:document.getElementById('t-global').checked};
-  try{if(editingTournamentId)await api(`/tournaments/${editingTournamentId}`,'PUT',body);else await api('/tournaments/','POST',body);closeModal('tournament-modal');await loadTournaments();}
-  catch(e){alert('Fehler: '+(e.detail||JSON.stringify(e)));}
-}
+function saveTournament(){return guard('saveTournament',async()=>{
+  const body={name:document.getElementById('t-name').value.trim(),series:document.getElementById('t-series').value||null,location:document.getElementById('t-location').value||null,start_date:document.getElementById('t-start').value||null,end_date:document.getElementById('t-end').value||null,buy_in:parseFloat(document.getElementById('t-buyin').value)||null,field_size:parseInt(document.getElementById('t-fieldsize').value)||null,game_type:document.getElementById('t-game').value,tournament_type:document.getElementById('t-type').value,challenge_eligible:document.getElementById('t-challenge').checked,is_global:document.getElementById('t-global').checked};
+  if(!body.name){alert('Bitte einen Turniernamen eingeben.');return;}
+  try{if(editingTournamentId)await api(`/tournaments/${editingTournamentId}`,'PUT',body);else await api('/tournaments/','POST',body);}
+  catch(e){if(!e.auth)alert('Fehler beim Speichern: '+errText(e));return;}
+  closeModal('tournament-modal');
+  await safe(loadTournaments());
+});}
 
-async function deleteTournament(id){if(!confirm('Turnier l\u00f6schen?'))return;await api(`/tournaments/${id}`,'DELETE');await loadTournaments();}
+async function deleteTournament(id){
+  if(!confirm('Turnier l\u00f6schen?'))return;
+  try{await api(`/tournaments/${id}`,'DELETE');await loadTournaments();}
+  catch(e){if(!e.auth)alert('Fehler: '+errText(e));}
+}
 
 function updateTotalCost(){
   const t=allTournaments.find(x=>x.id===entryTournamentId);
@@ -819,22 +906,29 @@ function openEntryModal(tid){
   openModal('entry-modal');
 }
 
-async function saveEntry(){
+function saveEntry(){return guard('saveEntry',async()=>{
   const posVal=document.getElementById('e-position').value.trim();
-  if(posVal!==''&&(isNaN(parseInt(posVal))||parseInt(posVal)<1)){
+  if(posVal!==''&&(!/^\d+$/.test(posVal)||parseInt(posVal)<1)){
     alert('Platzierung muss eine positive Zahl sein (oder leer lassen).');return;
   }
   const body={result_position:posVal?parseInt(posVal):null,prize_money:parseFloat(document.getElementById('e-prize').value)||0,reentries:parseInt(document.getElementById('e-reentries').value)||0,notes:document.getElementById('e-notes').value||null};
+  if(body.prize_money<0||body.reentries<0){alert('Preisgeld und Reentries d\u00fcrfen nicht negativ sein.');return;}
   try{
     await api(`/tournaments/${entryTournamentId}/entry`,'PUT',body);
   }catch(e){
-    alert('Fehler beim Speichern: '+(e.detail||JSON.stringify(e)));
+    if(!e.auth)alert('Fehler beim Speichern: '+errText(e));
     return;
   }
   closeModal('entry-modal');
-  try{ await loadTournaments(); }catch(e){ console.error('Render error:',e); location.reload(); }
-}
-async function removeEntry(){if(!confirm('Anmeldung entfernen?'))return;await api(`/tournaments/${entryTournamentId}/entry`,'DELETE');closeModal('entry-modal');await loadTournaments();}
+  await safe(loadTournaments());
+});}
+function removeEntry(){return guard('removeEntry',async()=>{
+  if(!confirm('Anmeldung entfernen?'))return;
+  try{await api(`/tournaments/${entryTournamentId}/entry`,'DELETE');}
+  catch(e){if(!e.auth)alert('Fehler: '+errText(e));return;}
+  closeModal('entry-modal');
+  await safe(loadTournaments());
+});}
 
 // ── RANGLISTE ──
 async function loadRangliste(){
@@ -853,7 +947,7 @@ async function loadRangliste(){
     document.getElementById('challenge-bar').style.width=ch.progress_pct+'%';
     const leadEl=document.getElementById('challenge-lead');
     if(ch.leader_name && ch.gap>0){
-      leadEl.innerHTML=`&#128081; <span class="challenge-lead-name">${ch.leader_name}</span> f\u00fchrt mit <span class="challenge-lead-gap profit-pos">${fmtMoney(ch.gap)}</span> Vorsprung`;
+      leadEl.innerHTML=`&#128081; <span class="challenge-lead-name">${esc(ch.leader_name)}</span> f\u00fchrt mit <span class="challenge-lead-gap profit-pos">${fmtMoney(ch.gap)}</span> Vorsprung`;
     }else if(ch.leader_name && ch.gap===0){
       leadEl.innerHTML='&#129309; Beide gleichauf \u2014 noch ist alles offen!';
     }else{
@@ -866,12 +960,12 @@ async function loadRangliste(){
     const pCls=u.total_profit>0?'profit-pos':u.total_profit<0?'profit-neg':'';
     const rCls=u.roi>0?'profit-pos':u.roi<0?'profit-neg':'';
     const badgesHtml=(u.badges||[]).map(b=>
-      `<span class="badge-chip" title="${b.detail||b.label}">${b.icon} ${b.label} <span class="badge-count">${b.count}</span></span>`
+      `<span class="badge-chip" title="${esc(b.detail||b.label)}">${b.icon} ${esc(b.label)} <span class="badge-count">${b.count}</span></span>`
     ).join('');
     return`<div class="lb-row" style="flex-direction:column;align-items:stretch;display:flex;gap:.4rem">
       <div style="display:grid;grid-template-columns:2rem 1fr repeat(3,5rem);gap:.5rem;align-items:center">
         <div class="lb-rank ${i===0?'r1':i===1?'r2':i===2?'r3':''}">${i<3?rankIcons[i]:i+1}</div>
-        <div class="lb-name">${u.name}</div>
+        <div class="lb-name">${esc(u.name)}</div>
         <div class="lb-val ${pCls}">${fmtMoney(u.total_profit)}</div>
         <div class="lb-val ${rCls}">${u.roi}%</div>
         <div class="lb-val">${u.itm_rate}%</div>
@@ -888,7 +982,7 @@ async function loadRangliste(){
   if(data.h2h_itm){
     h2hBox.style.display='flex';
     document.getElementById('h2h-itm-score').innerHTML=
-      `${data.h2h_itm.a_name} <span style="color:var(--gold)">${data.h2h_itm.a_itm}</span><span class="vs">:</span><span style="color:var(--gold)">${data.h2h_itm.b_itm}</span> ${data.h2h_itm.b_name}`;
+      `${esc(data.h2h_itm.a_name)} <span style="color:var(--gold)">${data.h2h_itm.a_itm}</span><span class="vs">:</span><span style="color:var(--gold)">${data.h2h_itm.b_itm}</span> ${esc(data.h2h_itm.b_name)}`;
   }else{
     h2hBox.style.display='none';
   }
@@ -896,12 +990,12 @@ async function loadRangliste(){
     const winner=t.players.reduce((a,b)=>{if(!a.position)return b;if(!b.position)return a;return a.position<b.position?a:b;},t.players[0]);
     return`<div class="shared-tournament">
       <div class="shared-t-header">
-        <div><span class="shared-t-name">${t.name}</span>${winner&&winner.position?`<span class="winner-badge">&#127942; ${winner.name}</span>`:''}</div>
+        <div><span class="shared-t-name">${esc(t.name)}</span>${winner&&winner.position?`<span class="winner-badge">&#127942; ${esc(winner.name)}</span>`:''}</div>
         <div class="shared-t-meta">${t.start_date?fmtDate(t.start_date):''} &middot; Buy-in $${t.buy_in}</div>
       </div>
       <div class="shared-players">
         ${t.players.map(p=>`<div class="shared-player">
-          <div class="shared-player-name">${p.name}</div>
+          <div class="shared-player-name">${esc(p.name)}</div>
           <div class="shared-player-pos">${p.position?(t.field_size?'#'+p.position+' / '+t.field_size:'#'+p.position):'\u2014'}</div>
           ${p.prize_money>0?`<div class="shared-player-prize">$${p.prize_money} Preisgeld</div>`:''}
           <div class="shared-player-profit ${p.profit>0?'profit-pos':p.profit<0?'profit-neg':''}">${fmtMoney(p.profit)}</div>
@@ -996,7 +1090,7 @@ async function createUser(){
   const msg=document.getElementById('create-user-msg');
   if(!name||pin.length<4){msg.style.color='var(--red)';msg.textContent='Name und 4-stellige PIN erforderlich';return;}
   try{await api('/auth/users','POST',{name,pin,is_admin});msg.style.color='var(--green-hi)';msg.textContent=`\u2713 Nutzer "${name}" angelegt`;document.getElementById('new-user-name').value='';document.getElementById('new-user-pin').value='';}
-  catch(e){msg.style.color='var(--red)';msg.textContent=e.detail||'Fehler';}
+  catch(e){msg.style.color='var(--red)';msg.textContent=errText(e);}
 }
 
 // ── MODALS ──
@@ -1011,33 +1105,22 @@ function resetGesamtFilter(){document.getElementById('gesamt-from').value='';doc
 async function loadGesamt(){
   const from=document.getElementById('gesamt-from')?.value||'';
   const to=document.getElementById('gesamt-to')?.value||'';
-  const fromMonth=from?from.slice(0,7):'';
-  const toMonth=to?to.slice(0,7):'';
 
-  // Alle Daten vom Server holen
-  const combined=await api('/stats/combined');
+  // Ein Abruf, tagesgenau gefiltert (vorher wurde nur nach Monat gefiltert)
+  const timeline=await api('/stats/timeline');
+  let ev=timeline;
+  if(from) ev=ev.filter(e=>e.date>=from);
+  if(to) ev=ev.filter(e=>e.date<=to);
 
-  // Monatsdaten filtern
-  let monthly=combined.monthly;
-  if(fromMonth) monthly=monthly.filter(m=>m.month>=fromMonth);
-  if(toMonth) monthly=monthly.filter(m=>m.month<=toMonth);
-
-  // Alles aus den monatlichen Daten berechnen
-  const cashProfit=monthly.reduce((a,m)=>a+m.cash_profit,0);
-  const cashInvested=monthly.reduce((a,m)=>a+m.cash_invested,0);
-  const cashSessions=monthly.reduce((a,m)=>a+m.cash_sessions,0);
-  const tProfit=monthly.reduce((a,m)=>a+m.tournament_profit,0);
-  const tInvested=monthly.reduce((a,m)=>a+m.tournament_invested,0);
-  const tCount=monthly.reduce((a,m)=>a+m.tournament_count,0);
+  const cash=ev.filter(e=>e.type==='cash');
+  const tour=ev.filter(e=>e.type==='tournament');
+  const sum=(arr,k)=>arr.reduce((a,e)=>a+(e[k]||0),0);
+  const cashProfit=sum(cash,'profit'),cashInvested=sum(cash,'invested');
+  const tProfit=sum(tour,'profit'),tInvested=sum(tour,'invested');
   const totalProfit=cashProfit+tProfit;
   const totalInvested=cashInvested+tInvested;
   const roi=totalInvested>0?Math.round(totalProfit/totalInvested*1000)/10:0;
-
-  // Stunden aus allSessions (clientseitig filtern)
-  let filteredSessions=allSessions;
-  if(from) filteredSessions=filteredSessions.filter(s=>s.date>=from);
-  if(to) filteredSessions=filteredSessions.filter(s=>s.date<=to);
-  const cashHours=filteredSessions.reduce((a,s)=>a+(s.duration_minutes||0),0)/60;
+  const cashHours=sum(cash,'minutes')/60;
 
   const cls=v=>v>0?'pos':v<0?'neg':'neutral';
   setVal('g-total','$'+(totalProfit>=0?'+':'')+totalProfit.toFixed(0),cls(totalProfit));
@@ -1046,15 +1129,10 @@ async function loadGesamt(){
   setVal('g-invested','$'+totalInvested.toFixed(0),'neutral');
   setVal('g-roi',roi+'%',cls(roi));
   setVal('g-hours',cashHours.toFixed(1)+'h','neutral');
-  setVal('g-sessions',cashSessions,'neutral');
-  setVal('g-tournaments',tCount,'neutral');
+  setVal('g-sessions',cash.length,'neutral');
+  setVal('g-tournaments',tour.length,'neutral');
 
-  // Zeitlicher Verlauf-Chart
-  const timeline=await api('/stats/timeline');
-  let filtTimeline=timeline;
-  if(from) filtTimeline=filtTimeline.filter(e=>e.date>=from);
-  if(to) filtTimeline=filtTimeline.filter(e=>e.date<=to);
-  drawTimelineChart('gesamt-chart',filtTimeline);
+  drawTimelineChart('gesamt-chart',ev);
 }
 
 function drawTimelineChart(id,events){
@@ -1197,8 +1275,7 @@ function spawnConfetti(){
 }
 
 // ── INIT ──
-fetchUsers();
-if(token&&currentUser){enterApp();}else{document.getElementById('login-screen').style.display='flex';}
+if(token&&currentUser){enterApp();}else{document.getElementById('login-screen').style.display='flex';fetchUsers();}
 window.addEventListener('resize',()=>{if(allSessions.length)renderDashboard();});
 setTFilter('all');
 </script>
