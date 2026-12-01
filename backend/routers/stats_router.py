@@ -257,6 +257,7 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
                 "user_id": uid, "name": all_users.get(uid, "?"),
                 "position": pos, "prize_money": prize, "profit": round(profit, 2),
                 "reentries": reentries,
+                "notes": str(e.get("notes") or "").strip(),
             })
             user_stats[uid]["tournaments"] += 1
             user_stats[uid]["total_invested"] += buy_in

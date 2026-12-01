@@ -104,6 +104,8 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .t-actions{display:flex;flex-direction:column;gap:.4rem;align-items:flex-end;}
 .entry-result{font-size:.75rem;color:var(--muted);text-align:right;}
 .entry-result.won{color:var(--green-hi);}
+.entry-note,.shared-player-note{font-size:.78rem;color:var(--muted);font-style:italic;margin-top:.3rem;white-space:pre-wrap;word-break:break-word;}
+.entry-note{text-align:right;}
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;align-items:center;justify-content:center;padding:1rem;}
 .modal-overlay.open{display:flex;}
 .modal{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:1.5rem;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;}
@@ -834,7 +836,7 @@ function renderTournaments(){
     const badge=t.is_global?'<span class="t-badge global-badge">Global</span>':'<span class="t-badge own-badge">Eigenes</span>';
     const typeBadge=t.tournament_type==='Online'?'<span class="t-badge" style="background:#0d1a2a;color:#5b9bd5">Online</span>':'';
     const notEligible=t.challenge_eligible===false?'<span class="t-badge" style="background:#1a1010;color:#7a5a5a">&#10006; Challenge</span>':'';
-    const entry=t.entry?`<div class="entry-result ${t.entry.prize_money>0?'won':''}">&#10003; Angemeldet${t.entry.result_position?` \u00b7 Platz ${t.entry.result_position}`:''}${t.entry.prize_money>0?` \u00b7 $${t.entry.prize_money}`:''}${t.entry.reentries>0?` \u00b7 ${t.entry.reentries}x Reentry`:''}</div>`:'';
+    const entry=t.entry?`<div class="entry-result ${t.entry.prize_money>0?'won':''}">&#10003; Angemeldet${t.entry.result_position?` \u00b7 Platz ${t.entry.result_position}`:''}${t.entry.prize_money>0?` \u00b7 $${t.entry.prize_money}`:''}${t.entry.reentries>0?` \u00b7 ${t.entry.reentries}x Reentry`:''}</div>${t.entry.notes?`<div class="entry-note">&#128172; ${esc(t.entry.notes)}</div>`:''}`:'';
     const canEdit=t.created_by_name===currentUser.name||currentUser.is_admin;
     const editBtns=canEdit?`<button class="btn btn-ghost btn-sm" onclick="openTournamentModal(${t.id})">&#9998;</button><button class="btn btn-danger btn-sm" onclick="deleteTournament(${t.id})">&#10005;</button>`:'';
     return`<div class="tournament-item ${t.is_global?'global':'personal'}">
@@ -999,6 +1001,7 @@ async function loadRangliste(){
           <div class="shared-player-pos">${p.position?(t.field_size?'#'+p.position+' / '+t.field_size:'#'+p.position):'\u2014'}</div>
           ${p.prize_money>0?`<div class="shared-player-prize">$${p.prize_money} Preisgeld</div>`:''}
           <div class="shared-player-profit ${p.profit>0?'profit-pos':p.profit<0?'profit-neg':''}">${fmtMoney(p.profit)}</div>
+          ${p.notes?`<div class="shared-player-note">&#128172; ${esc(p.notes)}</div>`:''}
         </div>`).join('')}
       </div>
     </div>`;
