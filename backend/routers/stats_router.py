@@ -335,6 +335,20 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
         "gap": round(leaderboard[0]["total_profit"] - leaderboard[1]["total_profit"], 2) if len(leaderboard) >= 2 else 0,
     }
 
+    # Bankrollverlauf der Challenge: kumulierter Profit je Spieler nach jedem Turnier
+    player_ids = sorted({p["user_id"] for t in tournaments_detail for p in t["players"]})
+    cumulative = {uid: 0.0 for uid in player_ids}
+    timeline = []
+    for t in sorted(tournaments_detail, key=lambda x: (x["start_date"] or "", x["id"])):
+        for p in t["players"]:
+            cumulative[p["user_id"]] += p["profit"]
+        timeline.append({
+            "name": t["name"], "date": t["start_date"],
+            "values": {str(uid): round(cumulative[uid], 2) for uid in player_ids},
+        })
+    challenge["players"] = [{"user_id": uid, "name": all_users.get(uid, "?")} for uid in player_ids]
+    challenge["timeline"] = timeline
+
     h2h_itm = None
     if len(leaderboard) >= 2:
         a, b = leaderboard[0], leaderboard[1]

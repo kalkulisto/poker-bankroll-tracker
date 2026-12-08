@@ -155,6 +155,17 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .challenge-pct{font-size:.85rem;color:var(--gold);font-weight:600;}
 .challenge-bar-track{width:100%;height:10px;background:var(--surface);border-radius:6px;overflow:hidden;border:1px solid var(--border);}
 .challenge-bar-fill{height:100%;background:linear-gradient(90deg,#2d8f4e,#c9a84c);border-radius:6px;transition:width .4s ease;}
+.challenge-chart-wrap{margin-top:1rem;position:relative;}
+.challenge-chart-legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.75rem;color:var(--muted);margin-bottom:.4rem;}
+.challenge-chart-legend span{display:inline-flex;align-items:center;gap:.35rem;}
+.challenge-chart-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;}
+.challenge-chart{display:block;width:100%;height:190px;touch-action:pan-y;}
+.challenge-chart text{font-family:inherit;}
+.challenge-tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.5rem .65rem;font-size:.75rem;color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.5);display:none;min-width:150px;z-index:5;}
+.challenge-tip-title{color:var(--muted);margin-bottom:.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;}
+.challenge-tip-row{display:flex;align-items:center;gap:.4rem;justify-content:space-between;}
+.challenge-tip-row b{font-weight:600;font-variant-numeric:tabular-nums;}
+.challenge-tip-row i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:.35rem;}
 .challenge-lead{margin-top:.85rem;padding-top:.85rem;border-top:1px solid var(--border);display:flex;align-items:center;gap:.5rem;font-size:.9rem;}
 .challenge-lead-name{font-weight:700;color:var(--gold);}
 .challenge-lead-gap{font-weight:700;}
@@ -321,6 +332,11 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
             <div class="challenge-pct" id="challenge-pct">0%</div>
           </div>
           <div class="challenge-bar-track"><div class="challenge-bar-fill" id="challenge-bar" style="width:0%"></div></div>
+          <div class="challenge-chart-wrap" id="challenge-chart-wrap" style="display:none">
+            <div class="challenge-chart-legend" id="challenge-chart-legend"></div>
+            <svg class="challenge-chart" id="challenge-chart" role="img" aria-label="Bankrollverlauf der Challenge je Spieler"></svg>
+            <div class="challenge-tip" id="challenge-tip"></div>
+          </div>
           <div class="challenge-lead" id="challenge-lead"></div>
         </div>
         <div class="panel" style="padding:.75rem">
@@ -947,6 +963,7 @@ async function loadRangliste(){
     document.getElementById('challenge-played').textContent=ch.played;
     document.getElementById('challenge-pct').textContent=ch.progress_pct+'%';
     document.getElementById('challenge-bar').style.width=ch.progress_pct+'%';
+    drawChallengeChart(ch);
     const leadEl=document.getElementById('challenge-lead');
     if(ch.leader_name && ch.gap>0){
       leadEl.innerHTML=`&#128081; <span class="challenge-lead-name">${esc(ch.leader_name)}</span> f\u00fchrt mit <span class="challenge-lead-gap profit-pos">${fmtMoney(ch.gap)}</span> Vorsprung`;
@@ -1137,6 +1154,93 @@ async function loadGesamt(){
 
   drawTimelineChart('gesamt-chart',ev);
 }
+
+// ── Challenge-Bankrollverlauf ──
+// Farben folgen dem Spieler (nach user_id), nie dem Rang. Geprueft gegen die Kartenflaeche (Farbsehschwaeche-tauglich).
+const CHALLENGE_COLORS=['#b0903a','#4a9fd4'];
+let lastChallenge=null;
+function fmtSigned(v){const r=Math.round(v);return (r>0?'+':r<0?'−':'')+'$'+Math.abs(r).toLocaleString('de-DE');}
+function niceStep(range,count){
+  const raw=range/count,mag=Math.pow(10,Math.floor(Math.log10(raw||1))),n=raw/mag;
+  return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*mag;
+}
+function drawChallengeChart(ch){
+  lastChallenge=ch;
+  const wrap=document.getElementById('challenge-chart-wrap');
+  const tl=(ch&&ch.timeline)||[],players=(ch&&ch.players)||[];
+  if(!tl.length||!players.length){wrap.style.display='none';return;}
+  wrap.style.display='block';
+  const color=uid=>CHALLENGE_COLORS[players.findIndex(p=>p.user_id===uid)%CHALLENGE_COLORS.length];
+  document.getElementById('challenge-chart-legend').innerHTML=players.map(p=>`<span><i style="background:${color(p.user_id)}"></i>${esc(p.name)}</span>`).join('');
+
+  const svg=document.getElementById('challenge-chart');
+  const W=Math.max(260,svg.clientWidth||wrap.clientWidth||600),H=190;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  // Startpunkt 0 vor dem ersten Turnier
+  const pts=[{name:'Start',date:null,values:Object.fromEntries(players.map(p=>[p.user_id,0]))}]
+    .concat(tl.map(t=>({name:t.name,date:t.date,values:Object.fromEntries(players.map(p=>[p.user_id,t.values[String(p.user_id)]||0]))})));
+  const all=pts.flatMap(p=>Object.values(p.values)).concat([0]);
+  let mn=Math.min(...all),mx=Math.max(...all);
+  if(mx-mn<10){mx+=5;mn-=5;}
+  const step=niceStep(mx-mn,4);
+  mn=Math.floor(mn/step)*step;mx=Math.ceil(mx/step)*step;
+  const pad={t:10,r:64,b:22,l:48};
+  const x=i=>pad.l+(pts.length>1?i/(pts.length-1):0)*(W-pad.l-pad.r);
+  const y=v=>pad.t+(mx-v)/(mx-mn)*(H-pad.t-pad.b);
+
+  let g='';
+  for(let v=mn;v<=mx+step/2;v+=step){
+    const yy=y(v).toFixed(1);
+    g+=`<line x1="${pad.l}" x2="${W-pad.r}" y1="${yy}" y2="${yy}" stroke="${Math.abs(v)<step/1000?'#3a4a3a':'#1e2e1e'}" stroke-width="1" ${Math.abs(v)<step/1000?'':'stroke-dasharray="2 4"'}/>`;
+    g+=`<text x="${pad.l-6}" y="${(+yy+3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="#7a8a7a">${fmtSigned(v)}</text>`;
+  }
+  const dateLbl=d=>d?fmtDate(d).slice(0,5):'';
+  if(tl.length){
+    g+=`<text x="${x(1)}" y="${H-5}" font-size="10" fill="#7a8a7a" text-anchor="${pts.length>2?'start':'middle'}">${dateLbl(pts[1].date)}</text>`;
+    if(pts.length>2)g+=`<text x="${x(pts.length-1)}" y="${H-5}" font-size="10" fill="#7a8a7a" text-anchor="end">${dateLbl(pts[pts.length-1].date)}</text>`;
+  }
+  // Linien
+  players.forEach(p=>{
+    const d=pts.map((pt,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(pt.values[p.user_id]).toFixed(1)}`).join('');
+    g+=`<path d="${d}" fill="none" stroke="${color(p.user_id)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  // Endpunkte + Endwerte (Beschriftungen auseinanderschieben, falls sie sich ueberlappen)
+  const last=pts[pts.length-1];
+  const ends=players.map(p=>({p,v:last.values[p.user_id],yy:y(last.values[p.user_id])})).sort((a,b)=>a.yy-b.yy);
+  for(let i=1;i<ends.length;i++)if(ends[i].yy-ends[i-1].yy<13)ends[i].ly=ends[i-1].ly!==undefined?Math.max(ends[i-1].ly+13,ends[i].yy):ends[i-1].yy+13;
+  ends.forEach((e,i)=>{
+    const ly=e.ly!==undefined?e.ly:e.yy;
+    g+=`<circle cx="${x(pts.length-1)}" cy="${e.yy.toFixed(1)}" r="4" fill="${color(e.p.user_id)}" stroke="#162016" stroke-width="2"/>`;
+    g+=`<text x="${x(pts.length-1)+8}" y="${(ly+3.5).toFixed(1)}" font-size="11" font-weight="600" fill="#e8e8e4">${fmtSigned(e.v)}</text>`;
+  });
+  // Hover-Ebene
+  g+=`<line id="cc-cross" y1="${pad.t}" y2="${H-pad.b}" stroke="#7a8a7a" stroke-width="1" visibility="hidden"/>`;
+  players.forEach(p=>{g+=`<circle class="cc-dot" data-uid="${p.user_id}" r="4" fill="${color(p.user_id)}" stroke="#162016" stroke-width="2" visibility="hidden"/>`;});
+  g+=`<rect x="${pad.l}" y="0" width="${W-pad.l-pad.r+8}" height="${H}" fill="transparent" id="cc-hit"/>`;
+  svg.innerHTML=g;
+
+  const tip=document.getElementById('challenge-tip'),cross=svg.querySelector('#cc-cross');
+  const hide=()=>{tip.style.display='none';cross.setAttribute('visibility','hidden');svg.querySelectorAll('.cc-dot').forEach(c=>c.setAttribute('visibility','hidden'));};
+  const show=ev=>{
+    const r=svg.getBoundingClientRect(),sx=(ev.clientX-r.left)*W/r.width;
+    const i=Math.max(0,Math.min(pts.length-1,Math.round((sx-pad.l)/((W-pad.l-pad.r)/Math.max(1,pts.length-1)))));
+    const pt=pts[i],xx=x(i);
+    cross.setAttribute('x1',xx);cross.setAttribute('x2',xx);cross.setAttribute('visibility','visible');
+    svg.querySelectorAll('.cc-dot').forEach(c=>{const v=pt.values[+c.dataset.uid];c.setAttribute('cx',xx);c.setAttribute('cy',y(v));c.setAttribute('visibility','visible');});
+    const rows=players.map(p=>({p,v:pt.values[p.user_id]})).sort((a,b)=>b.v-a.v)
+      .map(o=>`<div class="challenge-tip-row"><span><i style="background:${color(o.p.user_id)}"></i>${esc(o.p.name)}</span><b>${fmtSigned(o.v)}</b></div>`).join('');
+    tip.innerHTML=`<div class="challenge-tip-title">${i?`#${i} ${esc(pt.name)}${pt.date?' · '+fmtDate(pt.date):''}`:'Start'}</div>${rows}`;
+    tip.style.display='block';
+    const px=xx*r.width/W,tw=tip.offsetWidth;
+    tip.style.left=Math.max(0,Math.min(r.width-tw,px+12>r.width-tw?px-tw-12:px+12))+'px';
+    tip.style.top=(document.getElementById('challenge-chart-legend').offsetHeight+14)+'px';
+  };
+  const hit=svg.querySelector('#cc-hit');
+  hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);
+  hit.addEventListener('pointerleave',hide);
+}
+let ccResize=null;
+window.addEventListener('resize',()=>{clearTimeout(ccResize);ccResize=setTimeout(()=>{if(lastChallenge&&document.getElementById('challenge-box').style.display!=='none')drawChallengeChart(lastChallenge);},150);});
 
 function drawTimelineChart(id,events){
   const canvas=document.getElementById(id);if(!canvas)return;
