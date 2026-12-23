@@ -191,10 +191,9 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .milestone-sub{font-size:.9rem;color:var(--text);margin-bottom:1.5rem;}
 .milestone-close{background:var(--gold);color:#0a0f0a;border:none;padding:.6rem 1.5rem;border-radius:8px;font-weight:700;cursor:pointer;font-size:.9rem;}
 /* ── Saisonales ── */
-.snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;}
-.snow i{position:absolute;top:-14px;color:#e8eef0;font-style:normal;line-height:1;animation:snowFall linear infinite;}
-@keyframes snowFall{0%{transform:translate(0,0) rotate(0);}50%{transform:translate(8px,60px) rotate(120deg);}100%{transform:translate(-6px,140px) rotate(240deg);}}
-header>*{position:relative;z-index:1;}
+.snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:150;}
+.snow i{position:absolute;top:-20px;color:#e8eef0;font-style:normal;line-height:1;animation:snowFall linear infinite;text-shadow:0 0 4px rgba(0,0,0,.4);}
+@keyframes snowFall{0%{transform:translate(0,0) rotate(0);}25%{transform:translate(14px,27vh) rotate(90deg);}50%{transform:translate(-6px,53vh) rotate(180deg);}75%{transform:translate(12px,80vh) rotate(270deg);}100%{transform:translate(0,calc(100vh + 30px)) rotate(360deg);}}
 .season-banner{text-align:center;font-size:.8rem;color:var(--gold);background:linear-gradient(90deg,transparent,rgba(201,168,76,.12),transparent);padding:.35rem 1rem;letter-spacing:.03rem;font-variant-numeric:tabular-nums;}
 .season-banner b{color:var(--text);font-weight:700;}
 .challenge-anniv{display:inline-block;margin-left:.5rem;padding:.1rem .5rem;border:1px solid var(--gold);border-radius:999px;font-size:.65rem;letter-spacing:.05rem;text-transform:none;}
@@ -1391,11 +1390,11 @@ function initSeasonal(){
   if(m===12&&d<=26&&!document.getElementById('snow')){
     const snow=document.createElement('div');
     snow.id='snow';snow.className='snow';snow.setAttribute('aria-hidden','true');
-    snow.innerHTML=Array.from({length:30},()=>{
+    snow.innerHTML=Array.from({length:45},()=>{
       const r=Math.random;
-      return `<i style="left:${(r()*100).toFixed(1)}%;font-size:${(7+r()*8).toFixed(0)}px;opacity:${(.35+r()*.55).toFixed(2)};animation-duration:${(6+r()*7).toFixed(1)}s;animation-delay:-${(r()*13).toFixed(1)}s">\u2744</i>`;
+      return `<i style="left:${(r()*100).toFixed(1)}%;font-size:${(8+r()*10).toFixed(0)}px;opacity:${(.3+r()*.5).toFixed(2)};animation-duration:${(10+r()*12).toFixed(1)}s;animation-delay:-${(r()*22).toFixed(1)}s">\u2744</i>`;
     }).join('');
-    header.prepend(snow);
+    document.body.appendChild(snow);
   }
   if(m===12&&d<=23)icon.textContent=' \u{1F384}';
 
