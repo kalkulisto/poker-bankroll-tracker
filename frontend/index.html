@@ -190,6 +190,15 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .milestone-title{font-size:1.3rem;font-weight:700;color:var(--gold);margin-bottom:.4rem;}
 .milestone-sub{font-size:.9rem;color:var(--text);margin-bottom:1.5rem;}
 .milestone-close{background:var(--gold);color:#0a0f0a;border:none;padding:.6rem 1.5rem;border-radius:8px;font-weight:700;cursor:pointer;font-size:.9rem;}
+/* ── Saisonales ── */
+.snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;}
+.snow i{position:absolute;top:-14px;color:#e8eef0;font-style:normal;line-height:1;animation:snowFall linear infinite;}
+@keyframes snowFall{0%{transform:translate(0,0) rotate(0);}50%{transform:translate(8px,60px) rotate(120deg);}100%{transform:translate(-6px,140px) rotate(240deg);}}
+header>*{position:relative;z-index:1;}
+.season-banner{text-align:center;font-size:.8rem;color:var(--gold);background:linear-gradient(90deg,transparent,rgba(201,168,76,.12),transparent);padding:.35rem 1rem;letter-spacing:.03rem;font-variant-numeric:tabular-nums;}
+.season-banner b{color:var(--text);font-weight:700;}
+.challenge-anniv{display:inline-block;margin-left:.5rem;padding:.1rem .5rem;border:1px solid var(--gold);border-radius:999px;font-size:.65rem;letter-spacing:.05rem;text-transform:none;}
+@media(prefers-reduced-motion:reduce){.snow{display:none;}}
 .confetti{position:absolute;width:8px;height:8px;top:-10px;opacity:.9;animation:confettiFall linear forwards;}
 @keyframes confettiFall{to{transform:translateY(420px) rotate(540deg);opacity:0;}}
 
@@ -234,7 +243,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 <div id="app">
   <header>
     <div class="header-top">
-      <span class="header-logo">&#9824; Chico &amp; Zwieback</span>
+      <span class="header-logo">&#9824; Chico &amp; Zwieback<span id="season-icon"></span></span>
       <div class="header-user">
         <strong id="header-username"></strong>
         <button class="logout-btn" onclick="logout()">Logout</button>
@@ -637,6 +646,7 @@ function enterApp(){
   if(currentUser.is_admin)document.getElementById('admin-section').style.display='block';
   safe(loadAll());
   safe(loadRangliste());
+  initSeasonal();
   if(currentUser.pin_changed===false){
     setTimeout(()=>openModal('pin-change-modal'),500);
   }
@@ -995,6 +1005,7 @@ async function loadRangliste(){
   }).join('');
 
   checkMilestone(data.challenge);
+  checkAnniversary(data.challenge);
 
   // Head-to-Head ITM Score
   const h2hBox=document.getElementById('h2h-itm-box');
@@ -1342,6 +1353,104 @@ function drawTimelineChart(id,events){
   }
 }
 
+
+// ── SAISONALES (Weihnachten, Silvester, Neujahr, Jahrestag der Challenge) ──
+// Zum Ausprobieren: ?datum=2026-12-31 oder ?datum=2026-12-31T23:59:50 an die Adresse haengen.
+const SEASON_OFFSET=(()=>{
+  try{
+    const q=new URLSearchParams(location.search).get('datum');
+    if(!q)return 0;
+    let t;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(q)){const [y,m,d]=q.split('-').map(Number);const n=new Date();t=new Date(y,m-1,d,n.getHours(),n.getMinutes(),n.getSeconds());}
+    else t=new Date(q);
+    return isNaN(t)?0:t-Date.now();
+  }catch(e){return 0;}
+})();
+function seasonNow(){return new Date(Date.now()+SEASON_OFFSET);}
+
+function celebrate(icon,title,sub){
+  if(document.getElementById('milestone-overlay').classList.contains('open'))return false;
+  document.querySelector('.milestone-icon').textContent=icon;
+  document.getElementById('milestone-title').textContent=title;
+  document.getElementById('milestone-sub').textContent=sub;
+  spawnConfetti();
+  openModalRaw('milestone-overlay');
+  return true;
+}
+
+let seasonTimer=null;
+function initSeasonal(){
+  const now=seasonNow(),m=now.getMonth()+1,d=now.getDate(),y=now.getFullYear();
+  const header=document.querySelector('#app header');
+  const icon=document.getElementById('season-icon');
+  document.getElementById('season-banner')?.remove();
+  clearInterval(seasonTimer);
+  icon.textContent='';
+
+  // Schnee im Header vom 1. bis 26. Dezember
+  if(m===12&&d<=26&&!document.getElementById('snow')){
+    const snow=document.createElement('div');
+    snow.id='snow';snow.className='snow';snow.setAttribute('aria-hidden','true');
+    snow.innerHTML=Array.from({length:30},()=>{
+      const r=Math.random;
+      return `<i style="left:${(r()*100).toFixed(1)}%;font-size:${(7+r()*8).toFixed(0)}px;opacity:${(.35+r()*.55).toFixed(2)};animation-duration:${(6+r()*7).toFixed(1)}s;animation-delay:-${(r()*13).toFixed(1)}s">\u2744</i>`;
+    }).join('');
+    header.prepend(snow);
+  }
+  if(m===12&&d<=23)icon.textContent=' \u{1F384}';
+
+  const banner=html=>{
+    let b=document.getElementById('season-banner');
+    if(!b){b=document.createElement('div');b.id='season-banner';b.className='season-banner';header.after(b);}
+    b.innerHTML=html;
+  };
+  const newYear=year=>{
+    icon.textContent=' \u{1F942}';
+    banner(`\u{1F386} Frohes neues Jahr <b>${year}</b>! M\u00f6gen die Karten mit euch sein \u2660\u2665\u2666\u2663`);
+    const key='cz_newyear_'+year;
+    let seen=false;try{seen=!!localStorage.getItem(key);}catch(e){}
+    if(!seen&&celebrate('\u{1F386}',`Frohes neues Jahr ${year}!`,'Auf ein Jahr voller Asse, Final Tables und guter Laune.')){try{localStorage.setItem(key,'1');}catch(e){}}
+  };
+
+  if(m===12&&d>=24&&d<=26){
+    icon.textContent=' \u{1F385}';
+    banner(`\u{1F384} Frohe Weihnachten! Heute wird nur gecallt, wenn's um Pl\u00e4tzchen geht.`);
+  }
+  if(m===12&&d===31){
+    icon.textContent=' \u{1F386}';
+    const tick=()=>{
+      const n=seasonNow();
+      const target=new Date(n.getFullYear()+1,0,1);
+      const ms=target-n;
+      if(ms<=0||n.getMonth()===0){clearInterval(seasonTimer);newYear(n.getFullYear());return;}
+      const h=Math.floor(ms/3600000),mi=Math.floor(ms%3600000/60000),se=Math.floor(ms%60000/1000);
+      const p=v=>String(v).padStart(2,'0');
+      banner(`\u{1F386} Noch <b>${p(h)}:${p(mi)}:${p(se)}</b> bis ${target.getFullYear()} \u2014 letzte Chance f\u00fcr ein Final Table in ${n.getFullYear()}!`);
+    };
+    tick();seasonTimer=setInterval(tick,1000);
+  }
+  if(m===1&&d===1)newYear(y);
+}
+
+// Jahrestag: gleicher Tag wie das erste Challenge-Turnier, ein oder mehrere Jahre spaeter
+function checkAnniversary(ch){
+  const title=document.querySelector('#challenge-box .challenge-title');
+  title.querySelector('.challenge-anniv')?.remove();
+  const first=ch&&ch.timeline&&ch.timeline[0]&&ch.timeline[0].date;
+  if(!first)return;
+  const now=seasonNow(),[fy,fm,fd]=first.split('-').map(Number);
+  const years=now.getFullYear()-fy;
+  if(years<1||now.getMonth()+1!==fm||now.getDate()!==fd)return;
+  const label=years===1?'1 Jahr':`${years} Jahre`;
+  const tag=document.createElement('span');
+  tag.className='challenge-anniv';tag.textContent=`\u{1F382} ${label} Challenge`;
+  title.appendChild(tag);
+  const key='cz_anniv_'+now.getFullYear();
+  try{if(localStorage.getItem(key))return;}catch(e){}
+  if(celebrate('\u{1F382}',`${label} Challenge!`,`Heute vor ${years===1?'einem Jahr':years+' Jahren'} habt ihr losgelegt. ${ch.leader_name?ch.leader_name+' f\u00fchrt gerade \u2014 ':''}Zeit f\u00fcr ein St\u00fcck Torte!`)){
+    try{localStorage.setItem(key,'1');}catch(e){}
+  }
+}
 
 // ── MILESTONE ──
 const MILESTONES=[25,50,75,100];
