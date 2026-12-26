@@ -1478,7 +1478,7 @@ function checkLead(tournaments){
   const L={profit:leadHistory(tournaments,p=>p.profit),itm:leadHistory(tournaments,p=>p.profit>0?1:0)};
   if(L.profit.rank.length<2){box.style.display='none';return;}
   const gap=h=>h.rank[0].v-h.rank[1].v,usd=v=>'$'+Math.round(v).toLocaleString('de-DE');
-  const line=(k,h)=>`<div class="lead-line"><span class="k">${k}</span><span>${h.tie||!h.holder?'&#129309; Gleichstand':`&#128081; <b>${esc(h.name)}</b>${h.since?` <span class="since">seit ${fmtDate(h.since)}</span>`:''}`}</span><span class="n">${h.changes} Wechsel</span></div>`;
+  const line=(k,h)=>`<div class="lead-line"><span class="k">${k}</span><span>${h.tie||!h.holder?'&#129309; Gleichstand':`&#128081; <b>${esc(h.name)}</b>${h.since?` <span class="since">seit ${fmtDate(h.since)}</span>`:''}`}</span>${h.changes?`<span class="n">${h.changes} Wechsel</span>`:''}</div>`;
   box.innerHTML=line('Gewinn',L.profit)+line('ITM',L.itm);box.style.display='block';
 
   // Popup: nur wenn sich seit dem letzten Besuch auf diesem Gerät etwas gedreht hat
