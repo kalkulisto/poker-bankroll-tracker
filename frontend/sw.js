@@ -1,4 +1,4 @@
-const CACHE = 'cz-poker-v11';
+const CACHE = 'cz-poker-v12';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.add('/')));

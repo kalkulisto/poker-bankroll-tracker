@@ -188,7 +188,13 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 @keyframes milestonePop{from{transform:scale(.7);opacity:0;}to{transform:scale(1);opacity:1;}}
 .milestone-icon{font-size:3rem;margin-bottom:.75rem;}
 .milestone-title{font-size:1.3rem;font-weight:700;color:var(--gold);margin-bottom:.4rem;}
-.milestone-sub{font-size:.9rem;color:var(--text);margin-bottom:1.5rem;}
+.lead-box{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.35rem 1.25rem;margin-bottom:1.25rem;}
+.lead-line{display:grid;grid-template-columns:4.6rem 1fr auto;gap:.6rem;align-items:center;padding:.55rem 0;font-size:.88rem;}
+.lead-line+.lead-line{border-top:1px solid var(--border);}
+.lead-line .k{font-size:.7rem;text-transform:uppercase;letter-spacing:.1rem;color:var(--muted);}
+.lead-line b{color:var(--gold);}
+.lead-line .since,.lead-line .n{white-space:nowrap;color:var(--muted);font-size:.78rem;}
+.milestone-sub{white-space:pre-line;font-size:.9rem;color:var(--text);margin-bottom:1.5rem;}
 .milestone-close{background:var(--gold);color:#0a0f0a;border:none;padding:.6rem 1.5rem;border-radius:8px;font-weight:700;cursor:pointer;font-size:.9rem;}
 /* ── Saisonales ── */
 .snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:150;}
@@ -342,6 +348,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
           </div>
           <div id="lb-rows"></div>
         </div>
+        <div class="lead-box" id="lead-box" style="display:none"></div>
         <div class="challenge-box" id="challenge-box" style="display:none">
           <div class="challenge-title">&#127919; 100-Turniere-Challenge</div>
           <div class="challenge-progress-row">
@@ -1005,6 +1012,7 @@ async function loadRangliste(){
 
   checkMilestone(data.challenge);
   checkAnniversary(data.challenge);
+  checkLead(data.tournaments);
 
   // Head-to-Head ITM Score
   const h2hBox=document.getElementById('h2h-itm-box');
@@ -1367,12 +1375,12 @@ const SEASON_OFFSET=(()=>{
 })();
 function seasonNow(){return new Date(Date.now()+SEASON_OFFSET);}
 
-function celebrate(icon,title,sub){
+function celebrate(icon,title,sub,confetti=true){
   if(document.getElementById('milestone-overlay').classList.contains('open'))return false;
   document.querySelector('.milestone-icon').textContent=icon;
   document.getElementById('milestone-title').textContent=title;
   document.getElementById('milestone-sub').textContent=sub;
-  spawnConfetti();
+  if(confetti)spawnConfetti();
   openModalRaw('milestone-overlay');
   return true;
 }
@@ -1449,6 +1457,51 @@ function checkAnniversary(ch){
   if(celebrate('\u{1F382}',`${label} Challenge!`,`Heute vor ${years===1?'einem Jahr':years+' Jahren'} habt ihr losgelegt. ${ch.leader_name?ch.leader_name+' f\u00fchrt gerade \u2014 ':''}Zeit f\u00fcr ein St\u00fcck Torte!`)){
     try{localStorage.setItem(key,'1');}catch(e){}
   }
+}
+
+// ── FÜHRUNGSWECHSEL ──
+// Verfolgt nach jedem Challenge-Turnier, wer nach Gewinn und nach ITMs vorn liegt.
+// Bei Gleichstand behält der letzte Führende die Krone, bis ihn jemand wirklich überholt.
+function leadHistory(tournaments,value){
+  const sum={},names={};let holder=null,since=null,changes=0;
+  const list=[...tournaments].sort((a,b)=>(a.start_date||'').localeCompare(b.start_date||'')||a.id-b.id);
+  for(const t of list){
+    for(const p of t.players){sum[p.user_id]=(sum[p.user_id]||0)+value(p);names[p.user_id]=p.name;}
+    const top=Object.keys(sum).map(id=>[id,Math.round(sum[id]*100)/100]).sort((a,b)=>b[1]-a[1]);
+    if(top.length>1&&top[0][1]>top[1][1]&&top[0][0]!==holder){if(holder!==null)changes++;holder=top[0][0];since=t.start_date;}
+  }
+  const rank=Object.keys(sum).map(id=>({id,name:names[id],v:Math.round(sum[id]*100)/100})).sort((a,b)=>b.v-a.v);
+  return {holder,name:names[holder],since,changes,rank,tie:rank.length>1&&rank[0].v===rank[1].v};
+}
+function checkLead(tournaments){
+  const box=document.getElementById('lead-box');
+  const L={profit:leadHistory(tournaments,p=>p.profit),itm:leadHistory(tournaments,p=>p.profit>0?1:0)};
+  if(L.profit.rank.length<2){box.style.display='none';return;}
+  const gap=h=>h.rank[0].v-h.rank[1].v,usd=v=>'$'+Math.round(v).toLocaleString('de-DE');
+  const line=(k,h)=>`<div class="lead-line"><span class="k">${k}</span><span>${h.tie||!h.holder?'&#129309; Gleichstand':`&#128081; <b>${esc(h.name)}</b>${h.since?` <span class="since">seit ${fmtDate(h.since)}</span>`:''}`}</span><span class="n">${h.changes} Wechsel</span></div>`;
+  box.innerHTML=line('Gewinn',L.profit)+line('ITM',L.itm);box.style.display='block';
+
+  // Popup: nur wenn sich seit dem letzten Besuch auf diesem Gerät etwas gedreht hat
+  const me=String(currentUser&&currentUser.id),key='cz_lead_'+me;
+  let old=null;try{old=JSON.parse(localStorage.getItem(key)||'null');}catch(e){}
+  const now={profit:L.profit.holder,itm:L.itm.holder};
+  const turned=old?['profit','itm'].filter(k=>now[k]&&old[k]&&now[k]!==old[k]):[];
+  if(turned.length){
+    let won=0,lost=0;
+    const text=turned.map(k=>{
+      const h=L[k],mine=h.holder===me;
+      if(mine)won++;else if(old[k]===me)lost++;
+      if(k==='profit'){
+        const g=h.tie?'':mine?` und liegst ${usd(gap(h))} vorn`:` und liegt ${usd(gap(h))} vorn`;
+        return '\u{1F4B5} '+(mine?`Du hast nach Gewinn die F\u00fchrung \u00fcbernommen${g}.`:old[k]===me?`${h.name} hat dich nach Gewinn \u00fcberholt${g}.`:`${h.name} hat nach Gewinn die F\u00fchrung \u00fcbernommen${g}.`);
+      }
+      const own=(h.rank.find(r=>r.id===h.holder)||{}).v,oth=(h.rank.find(r=>r.id!==h.holder)||{}).v,score=`${own}:${oth}`;
+      return '\u{1F4B0} '+(mine?`Bei den ITMs f\u00fchrst du jetzt ${score}.`:old[k]===me?`Bei den ITMs ist ${h.name} an dir vorbei: ${score}.`:`Bei den ITMs f\u00fchrt jetzt ${h.name} mit ${score}.`);
+    }).join('\n\n');
+    const [icon,title]=won&&!lost?['\u{1F451}','F\u00fchrung \u00fcbernommen!']:lost&&!won?['\u{1F631}','F\u00fchrung verloren!']:['\u{1F504}','F\u00fchrungswechsel!'];
+    if(!celebrate(icon,title,text,!(lost&&!won)))return; // anderes Popup offen: beim nächsten Laden erneut versuchen
+  }
+  try{localStorage.setItem(key,JSON.stringify({profit:now.profit||(old&&old.profit)||null,itm:now.itm||(old&&old.itm)||null}));}catch(e){}
 }
 
 // ── MILESTONE ──
