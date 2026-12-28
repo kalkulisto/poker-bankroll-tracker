@@ -1423,16 +1423,17 @@ function initSeasonal(){
     icon.textContent=' \u{1F385}';
     banner(`\u{1F384} Frohe Weihnachten! Heute wird nur gecallt, wenn's um Pl\u00e4tzchen geht.`);
   }
-  if(m===12&&d===31){
+  // Silvester-Countdown vom 28. bis 31. Dezember
+  if(m===12&&d>=28){
     icon.textContent=' \u{1F386}';
     const tick=()=>{
       const n=seasonNow();
       const target=new Date(n.getFullYear()+1,0,1);
       const ms=target-n;
       if(ms<=0||n.getMonth()===0){clearInterval(seasonTimer);newYear(n.getFullYear());return;}
-      const h=Math.floor(ms/3600000),mi=Math.floor(ms%3600000/60000),se=Math.floor(ms%60000/1000);
+      const days=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),mi=Math.floor(ms%3600000/60000),se=Math.floor(ms%60000/1000);
       const p=v=>String(v).padStart(2,'0');
-      banner(`\u{1F386} Noch <b>${p(h)}:${p(mi)}:${p(se)}</b> bis ${target.getFullYear()} \u2014 letzte Chance f\u00fcr ein Final Table in ${n.getFullYear()}!`);
+      banner(`\u{1F386} Noch <b>${days?days+(days===1?' Tag ':' Tage '):''}${p(h)}:${p(mi)}:${p(se)}</b> bis ${target.getFullYear()} \u2014 letzte Chance f\u00fcr ein Final Table in ${n.getFullYear()}!`);
     };
     tick();seasonTimer=setInterval(tick,1000);
   }
