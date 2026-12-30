@@ -31,7 +31,6 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 - **Form indicator** — last 8 results as green/red dots with date + profit tooltip
 - **100-Tournament Challenge** — progress bar (X/100), live lead gap, confetti milestone popups at 25/50/75/100 tournaments
 - **Buy-ins & Re-entries** — per-player overview for challenge tournaments: first buy-ins vs. re-entries, payout per dollar, whether re-entries paid off, profit by buy-in level
-- **Duel & outcomes** — collapsible donut charts: head-to-head score by finishing position and how each player's tournaments end (profit / partial return / nothing)
 - **Shared tournament detail** — placement shown as "#200 / 1742" when field size is set
 
 ### Stats & Charts
