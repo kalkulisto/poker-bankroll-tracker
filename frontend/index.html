@@ -192,6 +192,24 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .inv-table th:first-child{width:36%;}.inv-table{table-layout:fixed;}
 .inv-table td small{overflow-wrap:anywhere;}
 .inv-if{color:var(--text);font-weight:600;}
+.pie-panel{margin-top:0;}
+.pie-panel>summary{cursor:pointer;font-size:.7rem;text-transform:uppercase;letter-spacing:.15rem;color:var(--muted);}
+.pie-h{font-size:.68rem;text-transform:uppercase;letter-spacing:.1rem;color:var(--gold);margin:1.1rem 0 .7rem;}
+#pie-body{max-width:540px;}
+.pie-row{display:flex;gap:.4rem 1.1rem;align-items:center;justify-content:center;flex-wrap:wrap;}
+.pie-row .pie-leg{min-width:165px;}
+.pie-row svg{width:140px;flex:none;}
+.pie-pair{display:flex;gap:1rem;justify-content:space-around;flex-wrap:wrap;margin-bottom:.8rem;}
+.pie-pair figure{margin:0;text-align:center;font-size:.82rem;font-weight:600;}
+.pie-pair svg{width:118px;display:block;margin:0 auto .4rem;}
+.pie-svg text{font-family:inherit;fill:var(--text);text-anchor:middle;font-weight:700;}
+.pie-svg text.sub{fill:var(--muted);font-weight:400;}
+.pie-leg{flex:1;min-width:0;font-size:.84rem;}
+.pie-leg div{display:flex;gap:.5rem;align-items:baseline;padding:.28rem 0;}
+.pie-leg i{flex:none;width:10px;height:10px;border-radius:3px;}
+.pie-leg span{flex:1;min-width:0;overflow-wrap:anywhere;}
+.pie-leg b{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.pie-leg small{color:var(--muted);font-weight:400;}
 .inv-more{margin-top:.9rem;}
 .inv-more summary{cursor:pointer;color:var(--gold);font-size:.85rem;padding:.5rem 0;}
 .inv-facts{margin:.9rem 0 .6rem;padding:0;list-style:none;font-size:.86rem;line-height:1.5;}
@@ -391,6 +409,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
           <div class="challenge-lead" id="challenge-lead"></div>
         </div>
         <div class="panel inv-panel" id="invest-box" style="display:none"></div>
+        <details class="panel inv-panel pie-panel" id="pie-box" style="display:none"><summary>&#129383; Duell &amp; Ergebnisse</summary><div id="pie-body"></div></details>
         <div class="panel-title" style="margin-top:1.5rem;margin-bottom:.75rem">Gemeinsame Turniere</div>
         <div id="shared-tournaments"></div>
       </div>
@@ -1042,6 +1061,7 @@ async function loadRangliste(){
   checkAnniversary(data.challenge);
   checkLead(data.tournaments);
   renderInvest(data);
+  renderPies(data);
 
   // Head-to-Head ITM Score
   const h2hBox=document.getElementById('h2h-itm-box');
@@ -1601,6 +1621,48 @@ function renderInvest(data){
     <details class="inv-more"${open?' open':''}><summary>${anyRe?'Lohnen sich Re-Entries? Gewinn nach Buy-in':'Gewinn nach Buy-in'}</summary>${table(more)}</details>
     <div class="inv-hint" style="margin-top:.8rem">Gerechnet \u00fcber alle Challenge-Turniere. Preisgeld und Bounties sind zusammen eingetragen: Ein Bounty aus dem ersten Versuch z\u00e4hlt deshalb beim Re-Entry mit.</div>`;
   box.style.display='block';
+}
+
+// ── DUELL & ERGEBNISSE (RINGE) ──
+// Wer war im gemeinsamen Turnier besser? Platzierung, wenn beide eine haben, sonst Gewinn
+function duelStats(tournaments,a,b){
+  const r={a:0,b:0,tie:0,byPos:0};
+  for(const t of tournaments){
+    const x=t.players.find(p=>p.user_id===a),y=t.players.find(p=>p.user_id===b);if(!x||!y)continue;
+    const pos=x.position&&y.position;if(pos)r.byPos++;
+    const d=pos?y.position-x.position:Math.round((x.profit-y.profit)*100);
+    if(d>0)r.a++;else if(d<0)r.b++;else r.tie++;
+  }
+  return r;
+}
+function outcomeStats(tournaments,uid){
+  const o=[0,0,0];
+  for(const t of tournaments)for(const p of t.players)if(p.user_id===uid)o[p.profit>0?0:p.prize_money>0?1:2]++;
+  return o;
+}
+function ringSvg(parts,mid,sub,label){
+  const R=42,C=2*Math.PI*R,sum=parts.reduce((a,p)=>a+p.v,0),shown=parts.filter(p=>p.v>0),gap=shown.length>1?2:0;let at=0;
+  const arcs=sum?shown.map(p=>{const len=p.v/sum*C,o=`<circle cx="60" cy="60" r="${R}" fill="none" stroke="${p.c}" stroke-width="18" stroke-dasharray="${Math.max(1,len-gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 60 60)"><title>${esc(p.k)}: ${p.v} von ${sum}</title></circle>`;at+=len;return o;}).join(''):'';
+  return `<svg class="pie-svg" viewBox="0 0 120 120" role="img" aria-label="${esc(label)}">${arcs}<text x="60" y="${sub?62:66}" font-size="16">${esc(mid)}</text>${sub?`<text class="sub" x="60" y="75" font-size="8.5">${esc(sub)}</text>`:''}</svg>`;
+}
+function renderPies(data){
+  const box=document.getElementById('pie-box'),T=data.tournaments,pl=(data.challenge&&data.challenge.players)||[];
+  const ps=data.leaderboard.map(u=>({id:u.user_id,name:u.name,c:CHALLENGE_COLORS[Math.max(0,pl.findIndex(p=>p.user_id===u.user_id))%CHALLENGE_COLORS.length]}));
+  if(ps.length<2||!T.length){box.style.display='none';return;}
+  const pct=(v,n)=>n?Math.round(v/n*100)+'%':'0%';
+  let h='';
+  if(ps.length===2){
+    const [a,b]=ps,d=duelStats(T,a.id,b.id),n=d.a+d.b+d.tie;
+    const parts=[{k:a.name,v:d.a,c:a.c},{k:b.name,v:d.b,c:b.c},{k:'Gleichstand',v:d.tie,c:'#5f6b5f'}];
+    h+=`<div class="pie-h">Direktes Duell</div><div class="pie-row">${ringSvg(parts,`${d.a} : ${d.b}`,`${n} Turnier${n===1?'':'e'}`,`Direktes Duell: ${a.name} ${d.a}, ${b.name} ${d.b}, Gleichstand ${d.tie}`)}
+      <div class="pie-leg">${parts.filter(p=>p.v||p.k!=='Gleichstand').map(p=>`<div><i style="background:${p.c}"></i><span>${esc(p.k)}</span><b>${p.v} <small>${pct(p.v,n)}</small></b></div>`).join('')}</div></div>
+      <div class="inv-hint" style="margin-top:.5rem">Besser ist, wer weiter vorne landet${d.byPos<n?` (${d.byPos} von ${n} Turnieren). Fehlt eine Platzierung, z\u00e4hlt der h\u00f6here Gewinn`:''}.</div>`;
+  }
+  const K=[['Im Plus','#2f9e58'],['Geld zur\u00fcck, aber kein Plus','#e0a030'],['Leer ausgegangen','#8a78b8']],O=ps.map(p=>outcomeStats(T,p.id));
+  h+=`<div class="pie-h">Wie enden eure Turniere?</div><div class="pie-pair">${ps.map((p,i)=>{const n=O[i].reduce((x,y)=>x+y,0);return `<figure>${ringSvg(K.map(([k,c],j)=>({k,c,v:O[i][j]})),pct(O[i][0],n),'im Plus',`${p.name}: ${K.map(([k],j)=>k+' '+O[i][j]).join(', ')}`)}${esc(p.name)}</figure>`;}).join('')}</div>
+    <div class="pie-leg">${K.map(([k,c],j)=>`<div><i style="background:${c}"></i><span>${k}</span><b>${O.map(o=>o[j]).join(' <small>|</small> ')}</b></div>`).join('')}</div>
+    <div class="inv-hint" style="margin-top:.4rem">Zahlen rechts: ${ps.map(p=>esc(p.name)).join(' | ')}. \u201eKein Plus\u201c hei\u00dft: Preisgeld oder Bounties deckten Buy-in und Re-Entries nicht ganz.</div>`;
+  document.getElementById('pie-body').innerHTML=h;box.style.display='';
 }
 
 // ── MILESTONE ──
