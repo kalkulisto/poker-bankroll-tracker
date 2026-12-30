@@ -187,13 +187,9 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .inv-table th:first-child,.inv-table td:first-child{text-align:left;color:var(--muted);padding-left:0;}
 .inv-table th:last-child,.inv-table td:last-child{padding-right:0;}
 .inv-table thead th{font-size:.75rem;color:var(--text);font-weight:600;word-break:break-word;}
-.inv-table .sec td{color:var(--gold);font-size:.68rem;text-transform:uppercase;letter-spacing:.1rem;padding-top:1rem;}
 .inv-table small{display:block;color:var(--muted);font-size:.7rem;font-weight:400;}
 .inv-table th:first-child{width:36%;}.inv-table{table-layout:fixed;}
 .inv-table td small{overflow-wrap:anywhere;}
-.inv-if{color:var(--text);font-weight:600;}
-.inv-more{margin-top:.9rem;}
-.inv-more summary{cursor:pointer;color:var(--gold);font-size:.85rem;padding:.5rem 0;}
 .inv-facts{margin:.9rem 0 .6rem;padding:0;list-style:none;font-size:.86rem;line-height:1.5;}
 .inv-facts li{padding:.35rem 0;}
 .shared-player-cost{font-size:.75rem;color:var(--muted);margin-top:.1rem;}
@@ -1541,56 +1537,32 @@ function checkLead(tournaments){
 
 // ── EINSÄTZE & RE-ENTRIES ──
 function fmtUsd(v){const c=Math.round(v*100)/100,d=Number.isInteger(c)?0:2;return '$'+c.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});}
-// Kennzahlen je Spieler aus den Challenge-Turnieren. Im Plus = Preisgeld höher als alle Buy-ins (wie beim ITM-Badge)
+// Kennzahlen je Spieler aus den Challenge-Turnieren
 function investStats(tournaments){
   const S={};
   for(const t of tournaments)for(const p of t.players){
-    const s=S[p.user_id]||(S[p.user_id]={id:p.user_id,name:p.name,n:0,first:0,re:0,reCost:0,prize:0,max:null,one:{n:0,itm:0,profit:0},multi:{n:0,itm:0,profit:0,prize:0},levels:{}});
-    const bi=t.buy_in||0,r=p.reentries||0,g=r?s.multi:s.one;
-    s.n++;s.first+=bi;s.re+=r;s.reCost+=bi*r;s.prize+=p.prize_money;
-    g.n++;g.profit+=p.profit;if(p.profit>0)g.itm++;
-    if(r){g.prize+=p.prize_money;if(!s.max||r>s.max.r)s.max={r,name:t.name};}
-    const l=s.levels[bi]||(s.levels[bi]={n:0,profit:0});l.n++;l.profit+=p.profit;
+    const s=S[p.user_id]||(S[p.user_id]={id:p.user_id,name:p.name,n:0,first:0,re:0,reCost:0,prize:0,rePrize:0});
+    const bi=t.buy_in||0,r=p.reentries||0;
+    s.n++;s.first+=bi;s.re+=r;s.reCost+=bi*r;s.prize+=p.prize_money;if(r)s.rePrize+=p.prize_money;
   }
-  return Object.values(S).map(s=>({...s,total:s.first+s.reCost,profit:s.prize-s.first-s.reCost,reGain:s.multi.prize-s.reCost}));
-}
-// Höchstens sechs Zeilen: sonst werden die Buy-ins zu Bereichen zusammengefasst
-function investLevels(list){
-  const v=[...new Set(list.flatMap(s=>Object.keys(s.levels).map(Number)))].sort((a,b)=>a-b);
-  if(v.length<=6)return v.map(x=>({label:fmtUsd(x),has:y=>y===x}));
-  const edge=[0,10,25,50,100,Infinity];
-  return edge.slice(1).map((hi,i)=>({label:hi===Infinity?`\u00fcber ${fmtUsd(edge[i])}`:i?`\u00fcber ${fmtUsd(edge[i])} bis ${fmtUsd(hi)}`:`bis ${fmtUsd(hi)}`,has:y=>(i?y>edge[i]:true)&&y<=hi})).filter(b=>v.some(b.has));
+  return Object.values(S).map(s=>({...s,total:s.first+s.reCost,profit:s.prize-s.first-s.reCost,reGain:s.rePrize-s.reCost}));
 }
 function renderInvest(data){
   const box=document.getElementById('invest-box'),order=data.leaderboard.map(u=>u.user_id);
   const L=investStats(data.tournaments).filter(s=>s.total>0).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
   if(!L.length){box.style.display='none';return;}
   const pl=(data.challenge&&data.challenge.players)||[],color=id=>CHALLENGE_COLORS[Math.max(0,pl.findIndex(p=>p.user_id===id))%CHALLENGE_COLORS.length];
-  const max=Math.max(...L.map(s=>s.total)),anyRe=L.some(s=>s.re),dash='\u2014';
+  const max=Math.max(...L.map(s=>s.total)),anyRe=L.some(s=>s.re);
   const cls=v=>Math.round(v)>0?'profit-pos':Math.round(v)<0?'profit-neg':'';
-  const money=(v,n)=>`<span class="${cls(v)}">${fmtSigned(v)}</span>${n?`<small>${n}</small>`:''}`;
-  const share=(a,n)=>n?`${Math.round(a/n*100)}%<small>${a} von ${n}</small>`:dash;
-  const row=(k,f)=>`<tr><td>${k}</td>${L.map(s=>`<td>${f(s)}</td>`).join('')}</tr>`,sec=k=>`<tr class="sec"><td colspan="${L.length+1}">${k}</td></tr>`;
+  const row=(k,f)=>`<tr><td>${k}</td>${L.map(s=>`<td>${f(s)}</td>`).join('')}</tr>`;
   const bars=L.map(s=>`<div class="inv-bar-row"><div class="inv-bar-head"><span>${esc(s.name)}</span><b>${fmtUsd(s.total)}</b></div><div class="inv-bar"><i style="background:${color(s.id)};width:${s.first/max*100}%"></i>${s.reCost?`<i class="re" style="background:${color(s.id)};width:${s.reCost/max*100}%"></i>`:''}</div></div>`).join('');
   const base=row('Erste Buy-ins',s=>`${fmtUsd(s.first)}<small>${s.n} Turnier${s.n===1?'':'e'}</small>`)
     +row('Re-Entries',s=>`${fmtUsd(s.reCost)}<small>${s.re}\u00d7</small>`)
     +row('Ausgezahlt',s=>fmtUsd(s.prize))
     +row('Zur\u00fcck pro $1',s=>fmtUsd(s.prize/s.total))
     +row('\u00d8 pro Turnier',s=>fmtUsd(s.total/s.n));
-  let more='';
-  if(anyRe)more+=sec('Lohnen sich Re-Entries?')
-    +row('Re-Entry genutzt',s=>share(s.multi.n,s.n))
-    +row('Meiste am St\u00fcck',s=>s.max?`${s.max.r}\u00d7<small>${esc(s.max.name)}</small>`:dash)
-    +row('ITM mit 1 Buy-in',s=>share(s.one.itm,s.one.n))
-    +row('ITM mit Re-Entry',s=>share(s.multi.itm,s.multi.n))
-    +row('Bilanz mit 1 Buy-in',s=>s.one.n?money(s.one.profit):dash)
-    +row('Bilanz mit Re-Entry',s=>s.multi.n?money(s.multi.profit):dash)
-    +row('<b class="inv-if">Annahme: nie ein Re-Entry gekauft</b><small>alle Turniere, nur der erste Buy-in z\u00e4hlt</small>',s=>`<b>${money(s.profit-s.reGain)}</b>`);
-  more+=sec('Gewinn nach Buy-in')+investLevels(L).map(b=>row(b.label,s=>{
-    let n=0,p=0;for(const k in s.levels)if(b.has(Number(k))){n+=s.levels[k].n;p+=s.levels[k].profit;}
-    return n?money(p,n+'\u00d7'):dash;})).join('');
-  const open=!!box.querySelector('.inv-more[open]'),table=r=>`<div class="inv-wrap"><table class="inv-table"><thead><tr><th></th>${L.map(s=>`<th>${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${r}</tbody></table></div>`;
-  const facts=L.filter(s=>s.re).map(s=>`<li>&#128260; <b>${esc(s.name)}</b>: ${s.re} Re-Entr${s.re===1?'y':'ies'} f\u00fcr ${fmtUsd(s.reCost)}, danach ${fmtUsd(s.multi.prize)} geholt. Das macht <b class="${cls(s.reGain)}">${fmtSigned(s.reGain)}</b>.</li>`);
+  const table=r=>`<div class="inv-wrap"><table class="inv-table"><thead><tr><th></th>${L.map(s=>`<th>${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${r}</tbody></table></div>`;
+  const facts=L.filter(s=>s.re).map(s=>`<li>&#128260; <b>${esc(s.name)}</b>: ${s.re} Re-Entr${s.re===1?'y':'ies'} f\u00fcr ${fmtUsd(s.reCost)}, danach ${fmtUsd(s.rePrize)} geholt. Das macht <b class="${cls(s.reGain)}">${fmtSigned(s.reGain)}</b>.</li>`);
   if(anyRe&&L.length>1){
     const w=[...L].map(s=>({name:s.name,v:s.profit-s.reGain})).sort((a,b)=>b.v-a.v),d=w[0].v-w[1].v,now=[...L].sort((a,b)=>b.profit-a.profit);
     facts.push(`<li>&#129300; Angenommen, niemand h\u00e4tte je einen Re-Entry gekauft: Dann ${Math.round(d)<1?'l\u00e4gt ihr gleichauf':`l\u00e4ge <b>${esc(w[0].name)}</b> ${fmtUsd(Math.round(d))} vorn${now[0].name!==w[0].name&&now[0].profit>now[1].profit?', die F\u00fchrung w\u00e4re also gedreht':''}`}.</li>`);
@@ -1598,7 +1570,6 @@ function renderInvest(data){
   box.innerHTML=`<div class="panel-title">&#128184; Eins\u00e4tze &amp; Re-Entries</div>${bars}${anyRe?'<div class="inv-hint">Kr\u00e4ftig: erste Buy-ins \u00b7 Blass: Re-Entries</div>':''}
     ${facts.length?`<ul class="inv-facts">${facts.join('')}</ul>`:''}
     ${table(base)}
-    <details class="inv-more"${open?' open':''}><summary>${anyRe?'Lohnen sich Re-Entries? Gewinn nach Buy-in':'Gewinn nach Buy-in'}</summary>${table(more)}</details>
     <div class="inv-hint" style="margin-top:.8rem">Gerechnet \u00fcber alle Challenge-Turniere. Preisgeld und Bounties sind zusammen eingetragen: Ein Bounty aus dem ersten Versuch z\u00e4hlt deshalb beim Re-Entry mit.</div>`;
   box.style.display='block';
 }
