@@ -173,7 +173,8 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .badge-chip{display:inline-flex;align-items:center;gap:.25rem;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:.15rem .55rem;font-size:.7rem;color:var(--muted);cursor:default;}
 .badge-chip .badge-count{color:var(--gold);font-weight:700;}
 .inv-panel{padding:1rem;margin-top:1.25rem;}
-.inv-panel .panel-title{margin-bottom:.8rem;}
+.inv-panel>summary{cursor:pointer;font-size:.7rem;text-transform:uppercase;letter-spacing:.15rem;color:var(--muted);}
+#invest-body{padding-top:.9rem;}
 .inv-bar-row{margin-bottom:.7rem;font-size:.85rem;}
 .inv-bar-head{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.3rem;}
 .inv-bar-head b{font-variant-numeric:tabular-nums;}
@@ -386,7 +387,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
           </div>
           <div class="challenge-lead" id="challenge-lead"></div>
         </div>
-        <div class="panel inv-panel" id="invest-box" style="display:none"></div>
+        <details class="panel inv-panel" id="invest-box" style="display:none"><summary>&#128184; Eins&#228;tze &amp; Re-Entries</summary><div id="invest-body"></div></details>
         <div class="panel-title" style="margin-top:1.5rem;margin-bottom:.75rem">Gemeinsame Turniere</div>
         <div id="shared-tournaments"></div>
       </div>
@@ -1567,11 +1568,11 @@ function renderInvest(data){
     const w=[...L].map(s=>({name:s.name,v:s.profit-s.reGain})).sort((a,b)=>b.v-a.v),d=w[0].v-w[1].v,now=[...L].sort((a,b)=>b.profit-a.profit);
     facts.push(`<li>&#129300; Angenommen, niemand h\u00e4tte je einen Re-Entry gekauft: Dann ${Math.round(d)<1?'l\u00e4gt ihr gleichauf':`l\u00e4ge <b>${esc(w[0].name)}</b> ${fmtUsd(Math.round(d))} vorn${now[0].name!==w[0].name&&now[0].profit>now[1].profit?', die F\u00fchrung w\u00e4re also gedreht':''}`}.</li>`);
   }
-  box.innerHTML=`<div class="panel-title">&#128184; Eins\u00e4tze &amp; Re-Entries</div>${bars}${anyRe?'<div class="inv-hint">Kr\u00e4ftig: erste Buy-ins \u00b7 Blass: Re-Entries</div>':''}
+  document.getElementById('invest-body').innerHTML=`${bars}${anyRe?'<div class="inv-hint">Kr\u00e4ftig: erste Buy-ins \u00b7 Blass: Re-Entries</div>':''}
     ${facts.length?`<ul class="inv-facts">${facts.join('')}</ul>`:''}
     ${table(base)}
     <div class="inv-hint" style="margin-top:.8rem">Gerechnet \u00fcber alle Challenge-Turniere. Preisgeld und Bounties sind zusammen eingetragen: Ein Bounty aus dem ersten Versuch z\u00e4hlt deshalb beim Re-Entry mit.</div>`;
-  box.style.display='block';
+  box.style.display='';
 }
 
 // ── MILESTONE ──
