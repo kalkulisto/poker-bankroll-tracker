@@ -175,6 +175,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .inv-panel{padding:1rem;margin-top:1.25rem;}
 .inv-panel>summary{cursor:pointer;font-size:.7rem;text-transform:uppercase;letter-spacing:.15rem;color:var(--muted);}
 #invest-body,#stage-body{padding-top:.9rem;}
+#toppct-body{padding-top:.4rem;}
 .stage-score{float:right;color:var(--gold);font-weight:700;letter-spacing:.03rem;text-transform:none;font-size:.82rem;}
 .stage-head{display:flex;justify-content:space-between;gap:.5rem;font-size:.86rem;margin-bottom:.5rem;}
 .stage-head span{color:var(--muted);font-size:.78rem;}
@@ -396,6 +397,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
           </div>
           <div class="challenge-lead" id="challenge-lead"></div>
         </div>
+        <details class="panel inv-panel" id="toppct-box" style="display:none"><summary>&#11088; Top-%-Platzierungen</summary><div id="toppct-body"></div></details>
         <details class="panel inv-panel" id="stage-box" style="display:none"><summary>&#127937; Etappensieg <span class="stage-score" id="stage-score"></span></summary><div id="stage-body"></div></details>
         <details class="panel inv-panel" id="invest-box" style="display:none"><summary>&#128184; Eins&#228;tze &amp; Re-Entries</summary><div id="invest-body"></div></details>
         <div class="panel-title" style="margin-top:1.5rem;margin-bottom:.75rem">Gemeinsame Turniere</div>
@@ -1521,10 +1523,12 @@ function checkLead(tournaments){
   const box=document.getElementById('lead-box');
   const L={profit:leadHistory(tournaments,p=>p.profit),itm:leadHistory(tournaments,p=>p.profit>0?1:0)};
   for(const k in TOP_PCT)L[k]=leadHistory(tournaments,(p,t)=>p.position&&t.field_size&&p.position<=topLimit(t.field_size,TOP_PCT[k][0])?1:0);
-  if(L.profit.rank.length<2){box.style.display='none';return;}
+  const topBox=document.getElementById('toppct-box');
+  if(L.profit.rank.length<2){box.style.display=topBox.style.display='none';return;}
   const gap=h=>h.rank[0].v-h.rank[1].v,usd=v=>'$'+Math.round(v).toLocaleString('de-DE');
   const line=(k,h)=>`<div class="lead-line"><span class="k">${k}</span><span>${h.tie||!h.holder?'&#129309; Gleichstand':`&#128081; <b>${esc(h.name)}</b>${h.since?` <span class="since">seit ${fmtDate(h.since)}</span>`:''}`}</span>${h.changes?`<span class="n">${h.changes} Wechsel</span>`:''}</div>`;
-  box.innerHTML=line('Gewinn',L.profit)+line('ITM',L.itm)+Object.keys(TOP_PCT).map(k=>line(TOP_PCT[k][1],L[k])).join('');box.style.display='block';
+  box.innerHTML=line('Gewinn',L.profit)+line('ITM',L.itm);box.style.display='block';
+  document.getElementById('toppct-body').innerHTML=Object.keys(TOP_PCT).map(k=>line(TOP_PCT[k][1],L[k])).join('');topBox.style.display='';
 
   // Popup: nur wenn sich seit dem letzten Besuch auf diesem Gerät etwas gedreht hat
   const me=String(currentUser&&currentUser.id),key='cz_lead_'+me;
