@@ -11,6 +11,7 @@ from routers.auth_router import router as auth_router
 from routers.sessions_router import router as sessions_router
 from routers.tournaments_router import router as tournaments_router
 from routers.stats_router import router as stats_router
+from routers.bets_router import router as bets_router
 from datetime import datetime
 
 app = FastAPI(title="Poker Bankroll Tracker")
@@ -27,6 +28,7 @@ app.include_router(auth_router)
 app.include_router(sessions_router)
 app.include_router(tournaments_router)
 app.include_router(stats_router)
+app.include_router(bets_router)
 
 log = logging.getLogger("main")
 

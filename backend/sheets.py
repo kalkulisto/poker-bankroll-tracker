@@ -36,11 +36,13 @@ SHEET_SCHEMAS = {
     "poker_sessions":    ["id", "user_id", "date", "location", "game_type", "stakes", "buy_in", "cash_out", "duration_minutes", "notes", "created_at"],
     "poker_tournaments": ["id", "name", "series", "location", "start_date", "end_date", "buy_in", "game_type", "is_global", "created_by", "field_size", "tournament_type", "challenge_eligible", "created_at"],
     "poker_entries":     ["id", "user_id", "tournament_id", "result_position", "prize_money", "reentries", "notes", "created_at"],
+    "poker_sidebets":    ["id", "tournament_id", "creator_id", "opponent_id", "amount", "kind", "text", "status", "winner_id", "cancel_by", "claim_by", "claim_winner", "created_at", "accepted_at"],
 }
 
 INT_COLS = {"id", "user_id", "tournament_id", "created_by", "duration_minutes",
-            "reentries", "result_position", "field_size"}
-FLOAT_COLS = {"buy_in", "cash_out", "prize_money"}
+            "reentries", "result_position", "field_size",
+            "creator_id", "opponent_id", "winner_id", "cancel_by", "claim_by", "claim_winner"}
+FLOAT_COLS = {"buy_in", "cash_out", "prize_money", "amount"}
 BOOL_COLS = {"is_admin", "pin_changed", "is_global", "challenge_eligible"}
 DATE_COLS = {"date", "start_date", "end_date"}
 

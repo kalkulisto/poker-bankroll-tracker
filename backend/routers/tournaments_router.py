@@ -136,7 +136,11 @@ def delete_tournament(tournament_id: int, current_user: dict = Depends(get_curre
     if not owns(t, current_user) and not is_admin(current_user):
         raise HTTPException(status_code=403, detail="Keine Berechtigung")
     with sheets.LOCK:
+        if any(b["tournament_id"] == tournament_id and b["status"] == "accepted"
+               for b in sheets.all_rows("poker_sidebets")):
+            raise HTTPException(status_code=409, detail="Zu diesem Turnier gibt es einen Sidebet-Vertrag, deshalb kann es nicht gelöscht werden.")
         sheets.delete_row("poker_tournaments", tournament_id)
+        sheets.delete_where("poker_sidebets", lambda b: b["tournament_id"] == tournament_id)
         sheets.delete_where("poker_entries", lambda e: e["tournament_id"] == tournament_id)
     return {"ok": True}
 

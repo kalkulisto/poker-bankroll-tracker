@@ -1,4 +1,4 @@
-const CACHE = 'cz-poker-v25';
+const CACHE = 'cz-poker-v26';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.add('/')));
@@ -19,6 +19,7 @@ self.addEventListener('fetch', e => {
       url.pathname.startsWith('/sessions') ||
       url.pathname.startsWith('/tournaments') ||
       url.pathname.startsWith('/stats') ||
+      url.pathname.startsWith('/bets') ||
       url.pathname.startsWith('/health')) {
     e.respondWith(fetch(e.request));
     return;
