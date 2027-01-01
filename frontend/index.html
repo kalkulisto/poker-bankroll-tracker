@@ -181,9 +181,10 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .bet{border:1px solid var(--border);border-radius:9px;padding:.7rem .8rem;margin-bottom:.6rem;background:var(--surface);font-size:.86rem;line-height:1.45;}
 .bet-top{display:flex;justify-content:space-between;gap:.6rem;align-items:baseline;}
 .bet-top b{color:var(--gold);font-size:1.02rem;white-space:nowrap;}
-.bet-top>span:last-child{white-space:nowrap;}
+.bet-top>span:last-child:not(.bet-what){white-space:nowrap;}
 .bet-what{font-weight:600;overflow-wrap:anywhere;}
 .bet-meta{font-size:.75rem;color:var(--muted);margin-top:.15rem;overflow-wrap:anywhere;}
+.bet-prize{color:var(--gold);font-weight:600;margin-top:.2rem;overflow-wrap:anywhere;}
 .bet-state{margin-top:.35rem;overflow-wrap:anywhere;}
 .bet-btns{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem;}
 .bet-sub{font-size:.7rem;text-transform:uppercase;letter-spacing:.1rem;color:var(--muted);margin:.9rem 0 .5rem;}
@@ -591,7 +592,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
       <div class="form-group full" id="b-tournament-wrap"><label class="form-label">Turnier</label><select class="form-select" id="b-tournament"></select></div>
       <div class="form-group full" id="b-stage-wrap"><label class="form-label">Etappe</label><select class="form-select" id="b-stage"></select></div>
       <div class="form-group" id="b-opponent-wrap"><label class="form-label">Gegner</label><select class="form-select" id="b-opponent"></select></div>
-      <div class="form-group"><label class="form-label">Einsatz je Spieler ($)</label><input class="form-input" type="text" inputmode="decimal" id="b-amount" placeholder="z.B. 10"></div>
+      <div class="form-group full"><label class="form-label">Einsatz: $ oder Sachpreis</label><input class="form-input" type="text" id="b-amount" maxlength="60" autocomplete="off" oninput="betStakeHint()" placeholder="z.B. 10 oder Kasten Bier"><div class="bet-meta" id="b-stake-hint"></div></div>
       <div class="form-group full" id="b-text-wrap" style="display:none"><label class="form-label">Ich wette, dass &#8230;</label><input class="form-input" type="text" id="b-text" maxlength="140" placeholder="z.B. ich vor dir ein Final Table erreiche"></div>
     </div>
     <div class="inv-hint" style="margin-top:.8rem">Die Wette gilt erst, wenn dein Gegner sie in der App annimmt. Danach l&#228;sst sie sich nur gemeinsam aufl&#246;sen.</div>
@@ -1683,8 +1684,21 @@ const BET_QUIPS={
   deal:['Handschlag drauf! Ab jetzt z\u00e4hlt keine Ausrede mehr.','Vertrag ist Vertrag. Auch nach einem Bad Beat.','Besiegelt! Der Dealer war Zeuge.'],
   win:['Nimm das Geld und l\u00e4chle h\u00f6flich.','Leichter als jeder Min-Cash.','Zahltag! Und das ganz ohne Rake.'],
   lose:['Schulden sind Ehrensache.','Immerhin: Das Geld bleibt in der Familie.','Doppelt oder nichts? Frag f\u00fcr einen Freund.'],
-  push:['Gleichstand. Das Geld bleibt, wo es ist.']
+  push:['Gleichstand. Der Einsatz bleibt, wo er ist.'],
+  winPrize:['Naturalien! Die ehrlichste W\u00e4hrung am Pokertisch.','Schmeckt besser als jeder Min-Cash.','Jetzt rechtzeitig dran erinnern, bevor es in Vergessenheit ger\u00e4t.'],
+  losePrize:['Zeit f\u00fcr einen kleinen Einkauf.','Ehrenschulden! Ausreden z\u00e4hlen nicht als Anzahlung.','Wenigstens musst du kein Geld \u00fcberweisen.']
 };
+const betStake=b=>b.prize?`\u{1F381} ${b.prize}`:fmtUsd(b.amount);
+// Eingabe im Einsatzfeld: reine Zahl = Dollar, alles andere = Sachpreis, null = ung\u00fcltig
+function parseStake(raw){
+  const s=raw.trim().replace(/\s+/g,' '),m=s.match(/^\$?\s*(\d+(?:[.,]\d{1,2})?)\s*(?:\$|usd|dollar)?$/i);
+  if(m){const v=parseFloat(m[1].replace(',','.'));return v>0&&v<=10000?{amount:v}:null;}
+  return !s||/^[\d\s.,$+\-]*$/.test(s)?null:{prize:s};
+}
+function betStakeHint(){
+  const raw=document.getElementById('b-amount').value,s=parseStake(raw);
+  document.getElementById('b-stake-hint').textContent=!raw.trim()?'Das bekommt der Gewinner vom Verlierer.':!s?'Bitte einen Betrag bis $10.000 oder einen Sachpreis eingeben.':s.prize?`\u{1F381} Sachpreis: ${s.prize}`:`Geldeinsatz: ${fmtUsd(s.amount)}`;
+}
 const betQuip=(k,b)=>BET_QUIPS[k][b.id%BET_QUIPS[k].length];
 const myId=()=>Number(currentUser&&currentUser.id);
 const betOther=b=>b.creator_id===myId()?{id:b.opponent_id,name:b.opponent_name}:{id:b.creator_id,name:b.creator_name};
@@ -1702,7 +1716,7 @@ function canBetOn(t){
 function betLines(tid){
   return allBets.filter(b=>b.tournament_id===tid&&(b.status==='open'||b.status==='accepted')).map(b=>{
     const s=b.status==='open'?'wartet auf Annahme':b.winner_id===null?'gilt':b.winner_id===0?'unentschieden':`${betName(b,b.winner_id)} gewinnt`;
-    return `<div class="bet-line">\u{1F91D} ${fmtUsd(b.amount)} \u00b7 ${esc(betWhat(b))} \u00b7 ${esc(s)}</div>`;
+    return `<div class="bet-line">\u{1F91D} ${esc(betStake(b))} \u00b7 ${esc(betWhat(b))} \u00b7 ${esc(s)}</div>`;
   }).join('');
 }
 async function loadBets(popups=false){
@@ -1755,7 +1769,7 @@ function betCard(b){
       else btns=claimBtn('Ich habe gewonnen',me)+claimBtn('Ich habe verloren',o.id)+claimBtn('Unentschieden',0)+btn('Aufl\u00f6sen','cancel');
     }
   }
-  return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span><b>${fmtUsd(b.amount)}</b></div>
+  return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span>${b.prize?'':`<b>${fmtUsd(b.amount)}</b>`}</div>${b.prize?`<div class="bet-prize">${esc(betStake(b))}</div>`:''}
     <div class="bet-meta">${esc(b.creator_name)} gegen ${esc(b.opponent_name)} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div>
     <div class="bet-state">${state}</div>${btns?`<div class="bet-btns">${btns}</div>`:''}</div>`;
 }
@@ -1765,16 +1779,17 @@ function renderBets(){
   inbox.style.display=need.length?'':'none';
   inbox.innerHTML=need.length?`<div class="bet-sub">\u{1F91D} Sidebet: Du bist dran</div>${need.map(betCard).join('')}`:'';
   const done=allBets.filter(betDone),live=rest.filter(betLive),open=rest.filter(b=>b.status==='open');
+  const gifts=done.filter(b=>b.prize&&b.winner_id!==0),giftsWon=gifts.filter(b=>b.winner_id===me).length;
   const net=done.reduce((s,b)=>s+(b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount),0);
   const money=v=>v===0?'$0':(v>0?'+':'\u2212')+fmtUsd(Math.abs(v)),cls=v=>v>0?'profit-pos':v<0?'profit-neg':'';
-  document.getElementById('bets-score').innerHTML=done.length?`Du: ${money(net)}`:(live.length+need.filter(betLive).length)?`${live.length+need.filter(betLive).length} aktiv`:'';
+  document.getElementById('bets-score').innerHTML=done.length?[done.some(b=>!b.prize)?`Du: ${money(net)}`:'',gifts.length?`\u{1F381} ${giftsWon} : ${gifts.length-giftsWon}`:''].filter(Boolean).join(' \u00b7 '):(live.length+need.filter(betLive).length)?`${live.length+need.filter(betLive).length} aktiv`:'';
   const dead=allBets.filter(b=>['declined','withdrawn','cancelled'].includes(b.status)).slice(0,5);
   const deadText={declined:'abgelehnt',withdrawn:'zur\u00fcckgezogen',cancelled:'gemeinsam aufgel\u00f6st'};
   document.getElementById('bets-body').innerHTML=`<button class="btn btn-gold btn-sm" onclick="openBetModal()">+ Sidebet vorschlagen</button>
     ${live.length?`<div class="bet-sub">Laufende Vertr\u00e4ge</div>${live.map(betCard).join('')}`:''}
     ${open.length?`<div class="bet-sub">Vorgeschlagen</div>${open.map(betCard).join('')}`:''}
-    ${done.length?`<div class="bet-sub">Entschieden</div>${done.map(b=>{const v=b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount;return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span><span class="${cls(v)}" style="font-weight:700">${money(v)}</span></div><div class="bet-meta">${b.winner_id===0?'Unentschieden':`\u{1F451} ${esc(betName(b,b.winner_id))}`} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div></div>`;}).join('')}`:''}
-    ${dead.length?`<div class="bet-sub">Nicht zustande gekommen</div>${dead.map(b=>`<div class="bet-meta">${fmtUsd(b.amount)} \u00b7 ${esc(betWhat(b))} \u00b7 ${deadText[b.status]}</div>`).join('')}`:''}
+    ${done.length?`<div class="bet-sub">Entschieden</div>${done.map(b=>{const v=b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount;return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span>${b.prize?`<span class="${b.winner_id===0?'':b.winner_id===me?'profit-pos':'profit-neg'}" style="font-weight:700">${b.winner_id===0?'':b.winner_id===me?'gewonnen':'verloren'}</span>`:`<span class="${cls(v)}" style="font-weight:700">${money(v)}</span>`}</div>${b.prize?`<div class="bet-prize">${esc(betStake(b))}</div>`:''}<div class="bet-meta">${b.winner_id===0?'Unentschieden':`\u{1F451} ${esc(betName(b,b.winner_id))}`} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div></div>`;}).join('')}`:''}
+    ${dead.length?`<div class="bet-sub">Nicht zustande gekommen</div>${dead.map(b=>`<div class="bet-meta">${esc(betStake(b))} \u00b7 ${esc(betWhat(b))} \u00b7 ${deadText[b.status]}</div>`).join('')}`:''}
     <div class="inv-hint" style="margin-top:.9rem">Platz- und Gewinnwetten entscheidet die App, sobald beide Ergebnisse eingetragen sind, Etappe und Challenge nach dem letzten Turnier. Fehlt etwas oder ist es eine eigene Wette, meldet ihr den Ausgang selbst. Sidebets z\u00e4hlen nicht in Bankroll und Rangliste, bezahlt wird unter euch.</div>`;
 }
 function betKindChanged(){
@@ -1792,15 +1807,14 @@ async function openBetModal(tid){
   document.getElementById('b-group-t').disabled=!ts.length;
   document.getElementById('b-stage').innerHTML=(cur&&cur.count>=STAGE_LEN?'':`<option value="${no}">Etappe ${no} (${cur?`l\u00e4uft, ${cur.count} von ${STAGE_LEN}`:'als N\u00e4chstes'})</option>`)+`<option value="${no+1}">Etappe ${no+1} (${cur?'die n\u00e4chste':'danach'})</option>`;
   document.getElementById('b-opponent').innerHTML=users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('');
-  document.getElementById('b-amount').value='';document.getElementById('b-text').value='';document.getElementById('b-kind').value=ts.length?'place':'stage';betKindChanged();
+  document.getElementById('b-amount').value='';betStakeHint();document.getElementById('b-text').value='';document.getElementById('b-kind').value=ts.length?'place':'stage';betKindChanged();
   openModal('bet-modal');
 }
 function saveBet(){return guard('saveBet',async()=>{
-  const raw=document.getElementById('b-amount').value.trim().replace('$','').trim();
-  const amount=/^\d+([.,]\d{1,2})?$/.test(raw)?parseFloat(raw.replace(',','.')):0;
+  const stake=parseStake(document.getElementById('b-amount').value);
   const kind=document.getElementById('b-kind').value,text=document.getElementById('b-text').value.trim();
-  if(!(amount>0)){alert('Bitte einen Betrag eingeben, zum Beispiel 10 oder 7,50.');return;}
-  const body={opponent_id:Number(document.getElementById('b-opponent').value),amount,kind:kind==='free'?'custom':kind};
+  if(!stake){alert('Bitte einen Einsatz eingeben: einen Betrag wie 10 oder 7,50 (h\u00f6chstens $10.000) oder einen Sachpreis wie Kasten Bier.');return;}
+  const body={opponent_id:Number(document.getElementById('b-opponent').value),...stake,kind:kind==='free'?'custom':kind};
   if(['place','profit','custom'].includes(kind))body.tournament_id=Number(document.getElementById('b-tournament').value);
   if(kind==='stage')body.stage_no=Number(document.getElementById('b-stage').value);
   if(kind==='custom'||kind==='free')body.text=text;
@@ -1819,13 +1833,13 @@ async function betSend(path,body){
 }
 function betAct(id,action){
   const b=allBets.find(x=>x.id===id);if(!b)return;
-  if(action==='accept'&&!confirm(`Vertrag \u00fcber ${fmtUsd(b.amount)} annehmen?\n\n${betWhat(b)}\n${b.subject}`))return;
+  if(action==='accept'&&!confirm(`Vertrag annehmen?\n\nEinsatz: ${betStake(b)}\n${betWhat(b)}\n${b.subject}`))return;
   if(action==='cancel'&&!confirm('Wette aufl\u00f6sen? Das geht nur, wenn ihr beide zustimmt.'))return;
   return betSend(`/bets/${id}/${action}`);
 }
 function betClaim(id,winner){
   const b=allBets.find(x=>x.id===id);if(!b)return;
-  if(winner!==0&&winner!==myId()&&!confirm(`${fmtUsd(b.amount)} gehen an ${betName(b,winner)}. Sicher?`))return;
+  if(winner!==0&&winner!==myId()&&!confirm(`${betName(b,winner)} gewinnt und bekommt: ${betStake(b)}. Sicher?`))return;
   return betSend(`/bets/${id}/claim`,{winner_id:winner});
 }
 // Popup bei neuem Vertrag und bei entschiedener Wette, je einmal pro Gerät
@@ -1839,10 +1853,10 @@ function checkBetNews(){
   if(b){
     const o=betOther(b),what=`${betWhat(b)}\n${b.subject}`;
     let ok;
-    if(phase(b)===1)ok=celebrate('\u{1F4DC}','Vertrag geschlossen!',`${fmtUsd(b.amount)} gegen ${o.name}\n${what}\n\n${betQuip('deal',b)}`);
+    if(phase(b)===1)ok=celebrate('\u{1F4DC}','Vertrag geschlossen!',`${betStake(b)} gegen ${o.name}\n${what}\n\n${betQuip('deal',b)}`);
     else if(b.winner_id===0)ok=celebrate('\u{1F91D}','Sidebet unentschieden',`${what}\n\n${betQuip('push',b)}`,false);
-    else if(b.winner_id===me)ok=celebrate('\u{1F4B0}',`Sidebet gewonnen: +${fmtUsd(b.amount)}`,`${what}\n\n${betQuip('win',b)}`);
-    else ok=celebrate('\u{1F4B8}',`Sidebet verloren: \u2212${fmtUsd(b.amount)}`,`${what}\n\n${betQuip('lose',b)}`,false);
+    else if(b.winner_id===me)ok=celebrate('\u{1F4B0}',b.prize?'Sidebet gewonnen!':`Sidebet gewonnen: +${fmtUsd(b.amount)}`,`${b.prize?`Du bekommst: ${betStake(b)}\n`:''}${what}\n\n${betQuip(b.prize?'winPrize':'win',b)}`);
+    else ok=celebrate('\u{1F4B8}',b.prize?'Sidebet verloren!':`Sidebet verloren: \u2212${fmtUsd(b.amount)}`,`${b.prize?`Du schuldest: ${betStake(b)}\n`:''}${what}\n\n${betQuip(b.prize?'losePrize':'lose',b)}`,false);
     if(ok)seen[b.id]=phase(b);
   }
   try{localStorage.setItem(key,JSON.stringify(seen));}catch(e){}

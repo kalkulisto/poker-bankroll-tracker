@@ -26,7 +26,9 @@ class BetCreate(BaseModel):
     tournament_id: Optional[int] = None
     stage_no: Optional[int] = None
     opponent_id: int
-    amount: float = Field(gt=0, le=10000, allow_inf_nan=False)
+    # Einsatz: entweder ein Dollarbetrag oder ein Sachpreis als Freitext
+    amount: Optional[float] = Field(default=None, gt=0, le=10000, allow_inf_nan=False)
+    prize: Optional[str] = Field(default=None, max_length=60)
     kind: Literal["place", "profit", "custom", "stage", "challenge"] = "place"
     text: Optional[str] = Field(default=None, max_length=140)
 
@@ -171,7 +173,7 @@ def _bet_dict(bet: dict, tournaments: dict, names: dict) -> dict:
         "start_date": (t["start_date"] or None) if t else None,
         "creator_id": bet["creator_id"], "creator_name": names.get(bet["creator_id"], "?"),
         "opponent_id": bet["opponent_id"], "opponent_name": names.get(bet["opponent_id"], "?"),
-        "amount": float(bet["amount"] or 0), "kind": bet["kind"], "text": bet["text"] or None,
+        "amount": float(bet["amount"] or 0), "prize": bet["prize"] or None, "kind": bet["kind"], "text": bet["text"] or None,
         "status": bet["status"],
         "winner_id": winner, "auto": auto,
         "cancel_by": bet["cancel_by"] or None,
@@ -198,9 +200,12 @@ def list_bets(current_user: dict = Depends(get_current_user)):
 def create_bet(req: BetCreate, current_user: dict = Depends(get_current_user)):
     uid = int(current_user["id"])
     text = (req.text or "").strip()
-    amount = round(req.amount, 2)
-    if amount <= 0:
-        raise HTTPException(status_code=400, detail="Bitte einen Betrag eingeben")
+    prize = " ".join((req.prize or "").split())
+    amount = round(req.amount or 0, 2)
+    if prize and req.amount is not None:
+        raise HTTPException(status_code=400, detail="Bitte entweder einen Betrag oder einen Sachpreis angeben")
+    if not prize and amount <= 0:
+        raise HTTPException(status_code=400, detail="Bitte einen Einsatz eingeben")
     if req.kind == "custom" and not text:
         raise HTTPException(status_code=400, detail="Bitte beschreiben, worum gewettet wird")
     with sheets.LOCK:
@@ -219,7 +224,7 @@ def create_bet(req: BetCreate, current_user: dict = Depends(get_current_user)):
         who = {"creator_id": uid, "opponent_id": req.opponent_id, "kind": req.kind, "stage_no": stage_no or ""}
         data = sheets.insert_row(TABLE, {
             **who, "tournament_id": tid or "", "snapshot": _snapshot(who) if section else "",
-            "amount": amount, "text": text if req.kind == "custom" else "",
+            "amount": "" if prize else amount, "prize": prize, "text": text if req.kind == "custom" else "",
             "status": "open", "created_at": datetime.utcnow().isoformat(),
         })
     return {"id": data["id"]}

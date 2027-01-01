@@ -31,7 +31,7 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 - **Form indicator** — last 8 results as green/red dots with date + profit tooltip
 - **100-Tournament Challenge** — progress bar (X/100), live lead gap, confetti milestone popups at 25/50/75/100 tournaments
 - **Stage wins (Etappensieg)** — every 10 challenge tournaments form a stage, best profit wins; collapsible block plus a popup with a (de)motivational line when a stage ends
-- **Sidebets** — propose a $ bet on a single shared tournament, a stage, the whole challenge or anything else; it becomes a contract once the opponent accepts in the app. Placement, profit, stage and challenge bets settle automatically from the entered results, custom bets are settled by both players. Cancelling a contract needs both. Separate balance, not part of bankroll or leaderboard
+- **Sidebets** — propose a bet ($ amount or a free-text prize) on a single shared tournament, a stage, the whole challenge or anything else; it becomes a contract once the opponent accepts in the app. Placement, profit, stage and challenge bets settle automatically from the entered results, custom bets are settled by both players. Cancelling a contract needs both. Separate balance, not part of bankroll or leaderboard
 - **Buy-ins & Re-entries** — per-player overview for challenge tournaments: first buy-ins vs. re-entries, payout per dollar, whether re-entries paid off
 - **Shared tournament detail** — placement shown as "#200 / 1742" when field size is set
 
@@ -127,7 +127,8 @@ All data lives in a single Google Spreadsheet. Four sheets are used (all hidden 
 | id | int | Auto-increment |
 | tournament_id | int | FK → poker_tournaments, empty for stage, challenge and free bets |
 | creator_id / opponent_id | int | FK → poker_users |
-| amount | float | Stake per player ($) |
+| amount | float | Stake per player ($), empty if the stake is a prize |
+| prize | string | Non-cash stake as free text (e.g. a crate of beer) |
 | kind | string | place / profit / custom / stage / challenge |
 | text | string | Only for custom bets |
 | status | string | open / accepted / declined / withdrawn / cancelled |

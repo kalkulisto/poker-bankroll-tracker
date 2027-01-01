@@ -36,7 +36,7 @@ SHEET_SCHEMAS = {
     "poker_sessions":    ["id", "user_id", "date", "location", "game_type", "stakes", "buy_in", "cash_out", "duration_minutes", "notes", "created_at"],
     "poker_tournaments": ["id", "name", "series", "location", "start_date", "end_date", "buy_in", "game_type", "is_global", "created_by", "field_size", "tournament_type", "challenge_eligible", "created_at"],
     "poker_entries":     ["id", "user_id", "tournament_id", "result_position", "prize_money", "reentries", "notes", "created_at"],
-    "poker_sidebets":    ["id", "tournament_id", "creator_id", "opponent_id", "amount", "kind", "text", "status", "winner_id", "cancel_by", "claim_by", "claim_winner", "created_at", "accepted_at", "stage_no", "snapshot"],
+    "poker_sidebets":    ["id", "tournament_id", "creator_id", "opponent_id", "amount", "kind", "text", "status", "winner_id", "cancel_by", "claim_by", "claim_winner", "created_at", "accepted_at", "stage_no", "snapshot", "prize"],
 }
 
 INT_COLS = {"id", "user_id", "tournament_id", "created_by", "duration_minutes",
