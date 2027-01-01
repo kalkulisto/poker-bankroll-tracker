@@ -136,6 +136,7 @@ All data lives in a single Google Spreadsheet. Four sheets are used (all hidden 
 | cancel_by, claim_by, claim_winner | int | Pending request that the other player has to confirm |
 | created_at / accepted_at | datetime | ISO timestamp |
 | stage_no | int | Only for stage bets |
+| paid_to | int | Winner who confirmed receiving the stake (empty = still owed) |
 | snapshot | string | Standings when a stage/challenge bet was proposed; accepting is refused if they changed |
 
 ---

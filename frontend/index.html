@@ -1773,6 +1773,20 @@ function betCard(b){
     <div class="bet-meta">${esc(b.creator_name)} gegen ${esc(b.opponent_name)} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div>
     <div class="bet-state">${state}</div>${btns?`<div class="bet-btns">${btns}</div>`:''}</div>`;
 }
+// Entschiedene Wette: Ist der Einsatz schon beim Gewinner angekommen?
+function betPaidRow(b){
+  if(b.winner_id===0)return '';
+  const won=b.winner_id===myId(),done=b.prize?'Eingel\u00f6st':'Bezahlt',o=esc(betOther(b).name);
+  const act=(l,a,c)=>`<div class="bet-btns"><button class="btn ${c} btn-sm" onclick="betAct(${b.id},'${a}')">${l}</button></div>`;
+  if(b.paid)return `<div class="bet-state">\u2705 ${done}</div>${won?act('Haken entfernen','unpaid','btn-ghost'):''}`;
+  return won?`<div class="bet-state">\u23f3 ${o} schuldet dir das noch.</div>${act(b.prize?'\u2713 Eingel\u00f6st':'\u2713 Bezahlt','paid','btn-gold')}`
+    :`<div class="bet-state">\u23f3 Noch offen. ${o} hakt es ab, sobald es angekommen ist.</div>`;
+}
+// Alle offenen Eins\u00e4tze einer Seite, Geldbetr\u00e4ge zusammengez\u00e4hlt
+function betDebts(list){
+  const sum=list.reduce((s,b)=>s+(b.prize?0:b.amount),0);
+  return [...(sum>0?[fmtUsd(sum)]:[]),...list.filter(b=>b.prize).map(betStake)].join(', ');
+}
 function renderBets(){
   const me=myId(),need=allBets.filter(betNeedsMe),rest=allBets.filter(b=>!betNeedsMe(b));
   const inbox=document.getElementById('bet-inbox');
@@ -1780,6 +1794,7 @@ function renderBets(){
   inbox.innerHTML=need.length?`<div class="bet-sub">\u{1F91D} Sidebet: Du bist dran</div>${need.map(betCard).join('')}`:'';
   const done=allBets.filter(betDone),live=rest.filter(betLive),open=rest.filter(b=>b.status==='open');
   const gifts=done.filter(b=>b.prize&&b.winner_id!==0),giftsWon=gifts.filter(b=>b.winner_id===me).length;
+  const due=done.filter(b=>b.winner_id!==0&&!b.paid),toMe=due.filter(b=>b.winner_id===me),fromMe=due.filter(b=>b.winner_id!==me);
   const net=done.reduce((s,b)=>s+(b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount),0);
   const money=v=>v===0?'$0':(v>0?'+':'\u2212')+fmtUsd(Math.abs(v)),cls=v=>v>0?'profit-pos':v<0?'profit-neg':'';
   document.getElementById('bets-score').innerHTML=done.length?[done.some(b=>!b.prize)?`Du: ${money(net)}`:'',gifts.length?`\u{1F381} ${giftsWon} : ${gifts.length-giftsWon}`:''].filter(Boolean).join(' \u00b7 '):(live.length+need.filter(betLive).length)?`${live.length+need.filter(betLive).length} aktiv`:'';
@@ -1788,7 +1803,7 @@ function renderBets(){
   document.getElementById('bets-body').innerHTML=`<button class="btn btn-gold btn-sm" onclick="openBetModal()">+ Sidebet vorschlagen</button>
     ${live.length?`<div class="bet-sub">Laufende Vertr\u00e4ge</div>${live.map(betCard).join('')}`:''}
     ${open.length?`<div class="bet-sub">Vorgeschlagen</div>${open.map(betCard).join('')}`:''}
-    ${done.length?`<div class="bet-sub">Entschieden</div>${done.map(b=>{const v=b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount;return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span>${b.prize?`<span class="${b.winner_id===0?'':b.winner_id===me?'profit-pos':'profit-neg'}" style="font-weight:700">${b.winner_id===0?'':b.winner_id===me?'gewonnen':'verloren'}</span>`:`<span class="${cls(v)}" style="font-weight:700">${money(v)}</span>`}</div>${b.prize?`<div class="bet-prize">${esc(betStake(b))}</div>`:''}<div class="bet-meta">${b.winner_id===0?'Unentschieden':`\u{1F451} ${esc(betName(b,b.winner_id))}`} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div></div>`;}).join('')}`:''}
+    ${done.length?`<div class="bet-sub">Entschieden</div>${toMe.length?`<div class="bet-state">\u23f3 Du bekommst noch: <b>${esc(betDebts(toMe))}</b></div>`:''}${fromMe.length?`<div class="bet-state">\u23f3 Du schuldest noch: <b>${esc(betDebts(fromMe))}</b></div>`:''}${due.length?'<div style="height:.6rem"></div>':''}${done.map(b=>{const v=b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount;return `<div class="bet"><div class="bet-top"><span class="bet-what">${esc(betWhat(b))}</span>${b.prize?`<span class="${b.winner_id===0?'':b.winner_id===me?'profit-pos':'profit-neg'}" style="font-weight:700">${b.winner_id===0?'':b.winner_id===me?'gewonnen':'verloren'}</span>`:`<span class="${cls(v)}" style="font-weight:700">${money(v)}</span>`}</div>${b.prize?`<div class="bet-prize">${esc(betStake(b))}</div>`:''}<div class="bet-meta">${b.winner_id===0?'Unentschieden':`\u{1F451} ${esc(betName(b,b.winner_id))}`} \u00b7 ${esc(b.subject)}${b.start_date?` \u00b7 ${fmtDate(b.start_date)}`:''}</div>${betPaidRow(b)}</div>`;}).join('')}`:''}
     ${dead.length?`<div class="bet-sub">Nicht zustande gekommen</div>${dead.map(b=>`<div class="bet-meta">${esc(betStake(b))} \u00b7 ${esc(betWhat(b))} \u00b7 ${deadText[b.status]}</div>`).join('')}`:''}
     <div class="inv-hint" style="margin-top:.9rem">Platz- und Gewinnwetten entscheidet die App, sobald beide Ergebnisse eingetragen sind, Etappe und Challenge nach dem letzten Turnier. Fehlt etwas oder ist es eine eigene Wette, meldet ihr den Ausgang selbst. Sidebets z\u00e4hlen nicht in Bankroll und Rangliste, bezahlt wird unter euch.</div>`;
 }

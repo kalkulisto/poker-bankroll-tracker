@@ -176,6 +176,8 @@ def _bet_dict(bet: dict, tournaments: dict, names: dict) -> dict:
         "amount": float(bet["amount"] or 0), "prize": bet["prize"] or None, "kind": bet["kind"], "text": bet["text"] or None,
         "status": bet["status"],
         "winner_id": winner, "auto": auto,
+        # gilt nur fuer den aktuellen Sieger, falls ein Ergebnis nachtraeglich korrigiert wird
+        "paid": bool(winner) and bet["paid_to"] == winner,
         "cancel_by": bet["cancel_by"] or None,
         "claim_by": bet["claim_by"] or None,
         "claim_winner": None if _empty(bet["claim_winner"]) else int(bet["claim_winner"]),
@@ -263,7 +265,7 @@ def claim(bet_id: int, body: ClaimBody, current_user: dict = Depends(get_current
 
 
 @router.post("/{bet_id}/{action}")
-def act(bet_id: int, action: Literal["accept", "decline", "withdraw", "cancel", "keep", "claim_reject"],
+def act(bet_id: int, action: Literal["accept", "decline", "withdraw", "cancel", "keep", "claim_reject", "paid", "unpaid"],
         current_user: dict = Depends(get_current_user)):
     uid = int(current_user["id"])
     with sheets.LOCK:
@@ -290,6 +292,12 @@ def act(bet_id: int, action: Literal["accept", "decline", "withdraw", "cancel", 
             if uid != bet["creator_id"]:
                 raise HTTPException(status_code=403, detail="Zurückziehen kann nur, wer die Wette vorgeschlagen hat")
             change = {"status": "withdrawn"}
+        elif action in ("paid", "unpaid"):      # Einsatz erhalten: Haken setzt nur der Gewinner
+            winner = _outcome(bet, t)[0]
+            _require(bool(winner))
+            if uid != winner:
+                raise HTTPException(status_code=403, detail="Den Haken setzt, wer gewonnen hat")
+            change = {"paid_to": uid if action == "paid" else ""}
         else:
             _require(bet["status"] == "accepted" and _outcome(bet, t)[0] is None)
             if action == "cancel":      # Auflösen: erster Klick fragt an, der andere bestätigt
