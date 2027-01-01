@@ -5,6 +5,14 @@ from auth import get_current_user
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
+# Platzierung im besten X % des Feldes (Schluessel, Icon, Label, Anteil)
+TOP_PCT_BADGES = [
+    ("top10pct", "&#11088;", "Top 10%", 0.1),
+    ("top5pct", "&#127775;", "Top 5%", 0.05),
+    ("top3pct", "&#128293;", "Top 3%", 0.03),
+    ("top1pct", "&#128142;", "Top 1%", 0.01),
+]
+
 
 def effective_buyin(buy_in: float, reentries: int) -> float:
     return buy_in * (reentries + 1)
@@ -228,7 +236,8 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
     user_stats = defaultdict(lambda: {
         "total_profit": 0.0, "total_invested": 0.0, "total_winnings": 0.0,
         "tournaments": 0, "itm": 0, "best_position": None,
-        "final_tables": 0, "top3": 0, "top10pct": 0,
+        "final_tables": 0, "top3": 0,
+        "top10pct": 0, "top5pct": 0, "top3pct": 0, "top1pct": 0,
     })
     user_results = defaultdict(list)
 
@@ -273,8 +282,9 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
                     user_stats[uid]["final_tables"] += 1
                 if pos <= 3:
                     user_stats[uid]["top3"] += 1
-                if field_size and pos <= max(1, round(field_size * 0.1)):
-                    user_stats[uid]["top10pct"] += 1
+                for key, _, _, pct in TOP_PCT_BADGES:
+                    if field_size and pos <= max(1, round(field_size * pct)):
+                        user_stats[uid][key] += 1
             if profit > biggest_win_amount:
                 biggest_win_amount = profit
                 biggest_win_holder = uid
@@ -300,8 +310,9 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
             badges.append({"key": "final_table", "icon": "&#127942;", "label": "Final Table", "count": stats["final_tables"]})
         if stats["top3"] > 0:
             badges.append({"key": "top3", "icon": "&#129352;", "label": "Top 3", "count": stats["top3"]})
-        if stats["top10pct"] > 0:
-            badges.append({"key": "top10pct", "icon": "&#11088;", "label": "Top 10%", "count": stats["top10pct"]})
+        for key, icon, label, _ in TOP_PCT_BADGES:
+            if stats[key] > 0:
+                badges.append({"key": key, "icon": icon, "label": label, "count": stats[key]})
         if biggest_win_holder == uid and biggest_win_amount > 0:
             badges.append({"key": "biggest_win", "icon": "&#128181;", "label": "Gr\u00f6\u00dfter Einzelgewinn", "count": 1,
                             "detail": f"+${round(biggest_win_amount)} bei {biggest_win_tournament}"})
@@ -317,7 +328,8 @@ def get_leaderboard(current_user: dict = Depends(get_current_user)):
             "total_profit": round(stats["total_profit"], 2),
             "roi": roi, "itm_rate": itm_rate, "itm": stats["itm"],
             "best_position": stats["best_position"],
-            "final_tables": stats["final_tables"], "top3": stats["top3"], "top10pct": stats["top10pct"],
+            "final_tables": stats["final_tables"], "top3": stats["top3"],
+            **{key: stats[key] for key, _, _, _ in TOP_PCT_BADGES},
             "badges": badges,
             "form": form,
         })

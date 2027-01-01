@@ -13,7 +13,7 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 - **Cash Games** — track sessions with buy-in, cash-out, duration, stakes, location, notes
 - **Tournaments** — shared calendar (global = visible to all / personal = own only)
 - **Reentries** — effective buy-in calculated as `buy_in × (reentries + 1)`
-- **Field size** — optional entrant count per tournament, enables Top 10% badge
+- **Field size** — optional entrant count per tournament, enables Top 10/5/3/1% badges
 - **Cascade delete** — deleting a tournament removes all associated entries automatically
 
 ### Navigation (in order)
@@ -27,7 +27,7 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 ### Leaderboard & Gamification
 - **Head-to-Head Leaderboard** — profit, ROI, ITM rate per player
 - **Head-to-Head ITM Score** — e.g. "ElChicoDe 5 : 3 XXzwiebackXX"
-- **Badges** per player: 💰 ITM · 🏆 Final Table (top 9) · 🥉 Top 3 · ⭐ Top 10% · 💵 Biggest Single Win
+- **Badges** per player: 💰 ITM · 🏆 Final Table (top 9) · 🥉 Top 3 · ⭐ Top 10% · 🌟 Top 5% · 🔥 Top 3% · 💎 Top 1% · 💵 Biggest Single Win
 - **Form indicator** — last 8 results as green/red dots with date + profit tooltip
 - **100-Tournament Challenge** — progress bar (X/100), live lead gap, confetti milestone popups at 25/50/75/100 tournaments
 - **Buy-ins & Re-entries** — per-player overview for challenge tournaments: first buy-ins vs. re-entries, payout per dollar, whether re-entries paid off
@@ -100,7 +100,7 @@ All data lives in a single Google Spreadsheet. Four sheets are used (all hidden 
 | game_type | string | NL Hold'em / PLO |
 | is_global | bool | Visible to all users (admin only) |
 | created_by | int | FK → poker_users |
-| field_size | int | Number of entrants — optional, enables Top 10% badge |
+| field_size | int | Number of entrants — optional, enables Top 10/5/3/1% badges |
 | created_at | datetime | ISO timestamp |
 
 ### `poker_entries` (Tournament Results)
