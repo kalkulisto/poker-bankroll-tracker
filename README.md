@@ -31,7 +31,7 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 - **Form indicator** — last 8 results as green/red dots with date + profit tooltip
 - **100-Tournament Challenge** — progress bar (X/100), live lead gap, confetti milestone popups at 25/50/75/100 tournaments
 - **Stage wins (Etappensieg)** — every 10 challenge tournaments form a stage, best profit wins; collapsible block plus a popup with a (de)motivational line when a stage ends
-- **Sidebets** — propose a $ bet on a single shared tournament; it becomes a contract once the opponent accepts in the app. Placement/profit bets settle automatically from the entered results, custom bets are settled by both players. Cancelling a contract needs both. Separate balance, not part of bankroll or leaderboard
+- **Sidebets** — propose a $ bet on a single shared tournament, a stage, the whole challenge or anything else; it becomes a contract once the opponent accepts in the app. Placement, profit, stage and challenge bets settle automatically from the entered results, custom bets are settled by both players. Cancelling a contract needs both. Separate balance, not part of bankroll or leaderboard
 - **Buy-ins & Re-entries** — per-player overview for challenge tournaments: first buy-ins vs. re-entries, payout per dollar, whether re-entries paid off
 - **Shared tournament detail** — placement shown as "#200 / 1742" when field size is set
 
@@ -125,15 +125,17 @@ All data lives in a single Google Spreadsheet. Four sheets are used (all hidden 
 | Column | Type | Description |
 |---|---|---|
 | id | int | Auto-increment |
-| tournament_id | int | FK → poker_tournaments |
+| tournament_id | int | FK → poker_tournaments, empty for stage, challenge and free bets |
 | creator_id / opponent_id | int | FK → poker_users |
 | amount | float | Stake per player ($) |
-| kind | string | place / profit / custom |
+| kind | string | place / profit / custom / stage / challenge |
 | text | string | Only for custom bets |
 | status | string | open / accepted / declined / withdrawn / cancelled |
 | winner_id | int | Only if settled manually (0 = push), otherwise derived from results |
 | cancel_by, claim_by, claim_winner | int | Pending request that the other player has to confirm |
 | created_at / accepted_at | datetime | ISO timestamp |
+| stage_no | int | Only for stage bets |
+| snapshot | string | Standings when a stage/challenge bet was proposed; accepting is refused if they changed |
 
 ---
 
