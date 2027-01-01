@@ -30,6 +30,7 @@ A personal poker bankroll tracker PWA built for two players, featuring cash game
 - **Badges** per player: 💰 ITM · 🏆 Final Table (top 9) · 🥉 Top 3 · ⭐ Top 10% · 🌟 Top 5% · 🔥 Top 3% · 💎 Top 1% · 💵 Biggest Single Win
 - **Form indicator** — last 8 results as green/red dots with date + profit tooltip
 - **100-Tournament Challenge** — progress bar (X/100), live lead gap, confetti milestone popups at 25/50/75/100 tournaments
+- **Stage wins (Etappensieg)** — every 10 challenge tournaments form a stage, best profit wins; collapsible block plus a popup with a (de)motivational line when a stage ends
 - **Buy-ins & Re-entries** — per-player overview for challenge tournaments: first buy-ins vs. re-entries, payout per dollar, whether re-entries paid off
 - **Shared tournament detail** — placement shown as "#200 / 1742" when field size is set
 

@@ -174,7 +174,16 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
 .badge-chip .badge-count{color:var(--gold);font-weight:700;}
 .inv-panel{padding:1rem;margin-top:1.25rem;}
 .inv-panel>summary{cursor:pointer;font-size:.7rem;text-transform:uppercase;letter-spacing:.15rem;color:var(--muted);}
-#invest-body{padding-top:.9rem;}
+#invest-body,#stage-body{padding-top:.9rem;}
+.stage-score{float:right;color:var(--gold);font-weight:700;letter-spacing:.03rem;text-transform:none;font-size:.82rem;}
+.stage-head{display:flex;justify-content:space-between;gap:.5rem;font-size:.86rem;margin-bottom:.5rem;}
+.stage-head span{color:var(--muted);font-size:.78rem;}
+.stage-dots{display:flex;gap:4px;margin-bottom:.7rem;}
+.stage-dots i{flex:1;height:6px;border-radius:3px;background:#1a2a1a;}
+.stage-dots i.on{background:var(--gold);}
+.stage-row{display:flex;justify-content:space-between;gap:.5rem;padding:.2rem 0;font-size:.9rem;}
+.stage-quip{margin-top:.6rem;font-size:.84rem;font-style:italic;color:var(--muted);line-height:1.5;}
+.stage-win{color:var(--gold);font-weight:700;}
 .inv-bar-row{margin-bottom:.7rem;font-size:.85rem;}
 .inv-bar-head{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.3rem;}
 .inv-bar-head b{font-variant-numeric:tabular-nums;}
@@ -387,6 +396,7 @@ main{max-width:1100px;margin:0 auto;padding:1.5rem;}
           </div>
           <div class="challenge-lead" id="challenge-lead"></div>
         </div>
+        <details class="panel inv-panel" id="stage-box" style="display:none"><summary>&#127937; Etappensieg <span class="stage-score" id="stage-score"></span></summary><div id="stage-body"></div></details>
         <details class="panel inv-panel" id="invest-box" style="display:none"><summary>&#128184; Eins&#228;tze &amp; Re-Entries</summary><div id="invest-body"></div></details>
         <div class="panel-title" style="margin-top:1.5rem;margin-bottom:.75rem">Gemeinsame Turniere</div>
         <div id="shared-tournaments"></div>
@@ -1037,6 +1047,7 @@ async function loadRangliste(){
 
   checkMilestone(data.challenge);
   checkAnniversary(data.challenge);
+  checkStages(data.tournaments);
   checkLead(data.tournaments);
   renderInvest(data);
 
@@ -1536,6 +1547,79 @@ function checkLead(tournaments){
     if(!celebrate(icon,title,text,!(lost&&!won)))return; // anderes Popup offen: beim nächsten Laden erneut versuchen
   }
   try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(LEAD_KEYS.map(k=>[k,now[k]||(old&&old[k])||null]))));}catch(e){}
+}
+
+// ── ETAPPENSIEG ──
+// Je 10 Challenge-Turniere bilden eine Etappe, gewonnen hat der bessere Gewinn in dieser Etappe.
+const STAGE_LEN=10;
+const STAGE_QUIPS={
+  win:['Genie\u00df es, ab jetzt steht es wieder 0:0.','Stark gespielt. Oder gut gerivert, das fragt sp\u00e4ter keiner mehr.','Die Krone steht dir. Leider nur zehn Turniere lang.','Bitte nicht gleich den Job k\u00fcndigen.','Schick ruhig einen Screenshot r\u00fcber. Ganz sachlich nat\u00fcrlich.'],
+  winMinus:['Gewonnen und trotzdem Geld verloren. Das muss man erst mal schaffen!','Sieger ist, wer am langsamsten verliert.','Ein Sieg ist ein Sieg. Die Bankroll sieht das anders.'],
+  lose:['Das war kein Downswing, das war Gastfreundschaft.','Schuld war die Varianz. Ganz bestimmt.','Die n\u00e4chste Etappe startet bei null. Genau wie dein Selbstvertrauen.','Vielleicht liegt es am Stuhl. Am Spiel kann es ja nicht liegen.','Irgendwer muss den Preispool ja f\u00fcllen. Danke daf\u00fcr!'],
+  close:['So knapp! Ein einziger Min-Cash mehr h\u00e4tte gereicht. Denk einfach nicht dran.','Haarscharf vorbei. Das tut mehr weh als ein Bad Beat, oder?'],
+  tie:['Unentschieden. Zehn Turniere, und keiner hat etwas bewiesen.'],
+  lead:['Du liegst vorn. Jetzt blo\u00df nichts anfassen.','Vorsprung! Der h\u00e4lt bestimmt. Meistens.','L\u00e4uft bei dir. Noch.','Von hier oben sieht das Feld ganz klein aus, oder?'],
+  behind:['Noch ist nichts verloren. Au\u00dfer Geld.','Ein Deep Run, und keiner redet mehr dr\u00fcber.','Du l\u00e4sst ihm nur etwas Vorsprung, schon klar.','Aufholen ist auch ein Hobby.'],
+  even:['Alles offen. Der n\u00e4chste Cash entscheidet.'],
+  lastLead:['Letztes Turnier der Etappe! Jetzt nur noch nach Hause folden.'],
+  lastBehind:['Letztes Turnier der Etappe! Jetzt oder in zehn Turnieren.']
+};
+function stageQuip(k,n){const q=STAGE_QUIPS[k];return q[n%q.length];}
+function buildStages(tournaments){
+  const list=[...tournaments].sort((a,b)=>(a.start_date||'').localeCompare(b.start_date||'')||a.id-b.id);
+  const n=seasonNow(),today=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+  // Turniere von heute ohne Platz und Preisgeld laufen vermutlich noch: Die Etappe gilt dann noch nicht als beendet
+  const running=t=>(t.start_date||'')>=today&&t.players.some(p=>!p.position&&!p.prize_money);
+  const out=[];
+  for(let i=0;i<list.length;i+=STAGE_LEN){
+    const ts=list.slice(i,i+STAGE_LEN),S={};
+    for(const t of ts)for(const p of t.players){const s=S[p.user_id]||(S[p.user_id]={id:String(p.user_id),name:p.name,v:0});s.v+=p.profit;}
+    const rank=Object.values(S).map(s=>({...s,v:Math.round(s.v*100)/100})).sort((a,b)=>b.v-a.v);
+    const tie=rank.length>1&&rank[0].v===rank[1].v;
+    out.push({no:out.length+1,count:ts.length,from:ts[0].start_date,to:ts[ts.length-1].start_date,rank,tie,
+      done:ts.length===STAGE_LEN&&!ts.some(running),winner:tie?null:rank[0].id,gap:rank.length>1?rank[0].v-rank[1].v:0});
+  }
+  return out;
+}
+function checkStages(tournaments){
+  const box=document.getElementById('stage-box'),stages=buildStages(tournaments);
+  if(!stages.length||stages[0].rank.length<2){box.style.display='none';return;}
+  const me=String(currentUser&&currentUser.id),done=stages.filter(s=>s.done),cur=stages.find(s=>!s.done);
+  const names={};stages.forEach(s=>s.rank.forEach(r=>names[r.id]=r.name));
+  const wins=Object.keys(names).map(id=>({id,name:names[id],n:done.filter(s=>s.winner===id).length})).sort((a,b)=>b.n-a.n);
+  const even=wins[0].n===wins[1].n,cls=v=>Math.round(v)>0?'profit-pos':Math.round(v)<0?'profit-neg':'';
+  document.getElementById('stage-score').innerHTML=(even?'&#129309; ':`&#128081; ${esc(wins[0].name)} `)+wins.map(w=>w.n).join(' : ');
+  let html='';
+  if(cur){
+    const last=cur.count>=STAGE_LEN-1,lead=cur.winner===me;
+    const quip=stageQuip(cur.tie?'even':last?(lead?'lastLead':'lastBehind'):lead?'lead':'behind',cur.no+cur.count);
+    html+=`<div class="stage-head"><b>Etappe ${cur.no} l\u00e4uft</b><span>${cur.count} von ${STAGE_LEN} gespielt</span></div>
+      <div class="stage-dots">${Array.from({length:STAGE_LEN},(_,i)=>`<i${i<cur.count?' class="on"':''}></i>`).join('')}</div>
+      ${cur.rank.map(r=>`<div class="stage-row"><span>${r.id===cur.winner?'&#128081; ':''}${esc(r.name)}</span><b class="${cls(r.v)}">${fmtSigned(r.v)}</b></div>`).join('')}
+      <div class="stage-quip">${esc(quip)}</div>`;
+  }else html+=`<div class="stage-head"><b>Etappe ${stages.length+1}</b><span>startet mit dem n\u00e4chsten Turnier</span></div>`;
+  if(done.length){
+    const ids=Object.keys(names);
+    html+=`<div class="inv-wrap"><table class="inv-table"><thead><tr><th>Beendet</th>${ids.map(id=>`<th>${esc(names[id])}</th>`).join('')}</tr></thead><tbody>${[...done].reverse().map(s=>`<tr><td>Etappe ${s.no}<small>${fmtDate(s.from)} \u2013 ${fmtDate(s.to)}</small></td>${ids.map(id=>{const r=s.rank.find(x=>x.id===id);return `<td>${r?`${s.winner===id?'&#128081; ':''}<span class="${s.winner===id?'stage-win':''}">${fmtSigned(r.v)}</span>`:'\u2013'}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  html+=`<div class="inv-hint" style="margin-top:.8rem">Nach je ${STAGE_LEN} Challenge-Turnieren beginnt eine neue Etappe bei null. Es gewinnt der bessere Gewinn inklusive Re-Entries.</div>`;
+  document.getElementById('stage-body').innerHTML=html;box.style.display='';
+
+  // Popup: einmal pro Gerät, sobald eine Etappe beendet ist
+  if(!done.length)return;
+  const key='cz_stage_'+me,s=done[done.length-1];
+  let seen=null;try{seen=localStorage.getItem(key);}catch(e){return;}
+  if(seen!==null&&Number(seen)>=s.no)return;
+  // Allererster Aufruf: nur zeigen, wenn die Etappe noch frisch ist
+  const fresh=seasonNow()-new Date(s.to+'T00:00:00')<14*86400000;
+  if(seen!==null||fresh){
+    const w=s.rank[0],l=s.rank[1],won=s.winner===me;
+    const res=`${w.name} ${fmtSigned(w.v)}\n${l.name} ${fmtSigned(l.v)}`;
+    const kind=s.tie?'tie':won?(w.v<0?'winMinus':'win'):s.gap<20?'close':'lose';
+    const title=s.tie?`Etappe ${s.no}: Gleichstand!`:won?`Etappe ${s.no} gewonnen!`:`Etappe ${s.no} verloren!`;
+    if(!celebrate(s.tie?'\u{1F91D}':won?'\u{1F3C1}':'\u{1F921}',title,`${res}\n\n${stageQuip(kind,s.no)}\n\nEtappensiege: ${wins.map(x=>`${x.name} ${x.n}`).join(', ')}`,won))return;
+  }
+  try{localStorage.setItem(key,String(s.no));}catch(e){}
 }
 
 // ── EINSÄTZE & RE-ENTRIES ──
