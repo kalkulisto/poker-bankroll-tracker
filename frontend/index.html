@@ -1615,8 +1615,12 @@ function lastTakeover(tournaments){
   return {...last,holder,name:names[holder],loser:names[last.from],changes,total:rank[0].v,gap:rank[0].v-rank[1].v};
 }
 function checkCrown(tournaments){
-  if(new URLSearchParams(location.search).has('feuerwerk')&&!checkCrown.demo){
+  // ?feuerwerk spielt den letzten echten Wechsel noch einmal ab, ?feuerwerk=probe zeigt den Probelauf
+  const wish=new URLSearchParams(location.search).get('feuerwerk');
+  if(wish!==null&&!checkCrown.demo){
     checkCrown.demo=true;
+    const real=wish==='probe'?null:lastTakeover(tournaments);
+    if(real){showCrown(real);try{localStorage.setItem('cz_crown_'+myId(),JSON.stringify({id:`${real.holder}@${real.tid}`,changes:real.changes}));}catch(e){}return;}
     const r=leadHistory(tournaments,p=>p.profit).rank;
     if(r.length>1)showCrown({holder:r[1].id,name:r[1].name,loser:r[0].name,tname:'dem Probelauf',behind:r[0].v-r[1].v,gap:42,total:r[0].v+42});
     return;
