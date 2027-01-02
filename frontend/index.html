@@ -1919,8 +1919,8 @@ function renderBets(){
   const net=done.reduce((s,b)=>s+(b.winner_id===0?0:b.winner_id===me?b.amount:-b.amount),0);
   const money=v=>v===0?'$0':(v>0?'+':'\u2212')+fmtUsd(Math.abs(v)),cls=v=>v>0?'profit-pos':v<0?'profit-neg':'';
   document.getElementById('bets-score').innerHTML=done.length?[done.some(b=>!b.prize)?`Du: ${money(net)}`:'',gifts.length?`\u{1F381} ${giftsWon} : ${gifts.length-giftsWon}`:''].filter(Boolean).join(' \u00b7 '):(live.length+need.filter(betLive).length)?`${live.length+need.filter(betLive).length} aktiv`:'';
-  const dead=allBets.filter(b=>['declined','withdrawn','cancelled'].includes(b.status)).slice(0,5);
-  const deadText={declined:'abgelehnt',withdrawn:'zur\u00fcckgezogen',cancelled:'gemeinsam aufgel\u00f6st'};
+  const dead=allBets.filter(b=>['declined','cancelled'].includes(b.status)).slice(0,5);
+  const deadText={declined:'abgelehnt',cancelled:'gemeinsam aufgel\u00f6st'};
   document.getElementById('bets-body').innerHTML=`<button class="btn btn-gold btn-sm" onclick="openBetModal()">+ Sidebet vorschlagen</button>
     ${live.length?`<div class="bet-sub">Laufende Vertr\u00e4ge</div>${live.map(betCard).join('')}`:''}
     ${open.length?`<div class="bet-sub">Vorgeschlagen</div>${open.map(betCard).join('')}`:''}
